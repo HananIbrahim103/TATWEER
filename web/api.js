@@ -85,7 +85,7 @@ const Liwa = (() => {
 function el(tag, attrs, ...children) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
-    if (k === "onclick" || k === "onsubmit" || k === "onchange") e.addEventListener(k.slice(2), v);
+    if (k.startsWith("on") && typeof v === "function") e.addEventListener(k.slice(2), v);
     else if (v !== undefined && v !== null && v !== false) e.setAttribute(k, v === true ? "" : v);
   }
   for (const c of children.flat()) {
@@ -112,9 +112,28 @@ function table(rows, cols, actions) {
   if (!rows || rows.length === 0) return el("p", { class: "muted" }, "Nothing here.");
   cols = (cols || Object.keys(rows[0])).filter((c) => !/_ar$/.test(c)); // English only
   const head = el("tr", {}, cols.map((c) => el("th", {}, colLabel(c))), actions ? el("th", {}, "") : null);
-  const body = rows.map((r) => el("tr", {}, cols.map((c) => el("td", {}, fmt(r[c]))),
+  const body = rows.map((r) => el("tr", {}, cols.map((c) => el("td", {}, cell(c, r[c]))),
                                   actions ? el("td", { class: "actions" }, actions(r)) : null));
   return el("table", {}, el("thead", {}, head), el("tbody", {}, body));
+}
+
+// Status-like columns read as coloured chips, in the dashboard's colours.
+const CHIP_GOOD = ["active", "approved", "published", "completed", "confirmed", "fulfilled", "open", "attended", "paid", "resolved", "checked_in", "accepted", "booked"];
+const CHIP_WAIT = ["pending", "draft", "applied", "reviewing", "scheduled", "owed", "submitted", "creating", "story_session", "changes_requested", "invited", "closed", "filled"];
+function cell(col, v) {
+  if (!(col === "status" || /_status$/.test(col) || col === "flagged") || v === null || v === undefined || v === "") return fmt(v);
+  const k = String(v);
+  const tone = k === "true" ? "bad" : k === "false" ? "" : CHIP_GOOD.includes(k) ? "good" : CHIP_WAIT.includes(k) ? "wait" : "bad";
+  return el("span", { class: "t-chip " + tone }, col === "flagged" ? (k === "true" ? "Flagged" : "No") : k.replace(/_/g, " "));
+}
+
+// A row of figures in the dashboard's style: [{ value, label, accent, tone: "green" | "purple" | "sky", href | onclick }]
+function statRow(items) {
+  return el("div", { class: "stat-row dz-stats" }, items.filter(Boolean).map((s) => {
+    const tag = s.href ? "a" : s.onclick ? "button" : "div";
+    return el(tag, { class: "stat-tile" + (s.accent ? " accent" : "") + (s.tone ? " t-" + s.tone : ""), href: s.href, type: tag === "button" ? "button" : undefined, onclick: s.onclick },
+      el("span", {}, s.label), el("b", {}, String(s.value)), s.sub ? el("small", {}, s.sub) : null, s.href || s.onclick ? el("i", {}, "↗") : null);
+  }));
 }
 
 // "price_aed" -> "Price (AED)", "name_en" -> "Name (EN)"

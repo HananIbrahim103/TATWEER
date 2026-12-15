@@ -5,8 +5,8 @@ const ask = (msg, def) => { const v = prompt(msg, def || ""); if (v === null) th
 let ME = null;
 
 const SECTIONS = [
-  ["home", "Home"], ["profile", "Profile"], ["shop", "Inventory"], ["gigs", "Gigs"],
-  ["people", "Collaborations"], ["internships", "Internships"], ["events", "Events"], ["money", "Overview"],
+  ["home", "Home"], ["money", "Overview"], ["profile", "Profile"], ["shop", "Inventory"], ["gigs", "Gigs"],
+  ["people", "Collaborations"], ["internships", "Internships"], ["events", "Events"],
   ["notifications", "Notifications"],
 ];
 // Menu items that hold two pages, shown as tabs at the top of the page.
@@ -52,18 +52,291 @@ function carousel(items, label) {
     track);
 }
 
-function heroOf(p) {
-    const strips = [p.cover_url || pic(0), pic(1), pic(2), p.logo_url || pic(3)];
-    return el("section", { class: "biz-hero" },
-      el("div", { class: "strip s1" }, el("img", { src: strips[0], alt: "" })),
-      el("div", { class: "strip s2" }, el("img", { src: strips[1], alt: "" })),
-      el("div", { class: "hero-mid" },
-        el("p", { class: "tag" }, `(${words(p.category) || "business"} · ${words(p.area) || "al dhafra"})`),
-        el("h2", { class: "display" }, p.name_en || "Your business"),
-        el("p", { class: "hero-line" }, (p.story_en || "Rooted in Liwa. Told by young creators.").slice(0, 140)),
-        el("a", { class: "pill-link", href: `/b/${p.id}` }, "View public page", el("span", {}, "→"))),
-      el("div", { class: "strip s3" }, el("img", { src: strips[2], alt: "" })),
-      el("div", { class: "strip s4" }, el("img", { src: strips[3], alt: "" })));
+// A row of cards pinned in place while the page scrolls past it: scrolling down moves the cards sideways, from the
+// first to the last, then the page carries on. Cards grow towards the middle and lean away at the edges.
+function scrollCarousel(cards, label) {
+  const track = el("div", { class: "sc-track", "aria-label": "Products" }, cards);
+  const count = el("span", { class: "car-count" }, `01 / ${pad(cards.length)}`);
+  const bar = el("i", {});
+  const sticky = el("div", { class: "sc-sticky" });
+  const pin = el("div", { class: "sc-pin" }, sticky);
+  const dist = () => Math.max(0, track.scrollWidth - track.clientWidth);
+  // the arrows move the page, which moves the row (one card per press)
+  const step = (dir) => () => window.scrollBy({ top: dir * ((cards[0]?.getBoundingClientRect().width || 300) + 22), behavior: "smooth" });
+  const paint = () => {
+    const box = track.getBoundingClientRect(), mid = box.left + box.width / 2;
+    let nearest = 0, best = Infinity;
+    cards.forEach((c, i) => {
+      const r = c.getBoundingClientRect(), off = (r.left + r.width / 2 - mid) / (box.width / 2); // -1 … 1 across the row
+      const d = Math.min(1.4, Math.abs(off));
+      c.style.setProperty("--sc-scale", (1 - d * 0.1).toFixed(3));
+      c.style.setProperty("--sc-tilt", `${(-off * 9).toFixed(2)}deg`);
+      c.style.setProperty("--sc-fade", (1 - Math.max(0, d - 0.55) * 0.6).toFixed(3));
+      if (Math.abs(off) < best) { best = Math.abs(off); nearest = i; }
+    });
+    count.textContent = `${pad(nearest + 1)} / ${pad(cards.length)}`;
+    bar.style.width = `${dist() > 0 ? Math.max(8, (track.scrollLeft / dist()) * 100) : 100}%`;
+  };
+  const sync = () => {
+    if (!pin.isConnected) { removeEventListener("scroll", queue); removeEventListener("resize", layout); return; }
+    const top = parseFloat(getComputedStyle(sticky).top) || 0;
+    const range = pin.offsetHeight - sticky.offsetHeight;
+    const progress = range > 0 ? Math.min(1, Math.max(0, (top - pin.getBoundingClientRect().top) / range)) : 0;
+    track.scrollLeft = progress * dist();
+    paint();
+  };
+  let raf = 0;
+  const queue = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; sync(); }); };
+  // the pinned stretch is as long as the row is wide, so one pixel down moves the cards one pixel across
+  const layout = () => { pin.style.height = `${sticky.offsetHeight + dist()}px`; queue(); };
+  addEventListener("scroll", queue, { passive: true });
+  addEventListener("resize", layout);
+  requestAnimationFrame(() => requestAnimationFrame(layout));
+  for (const img of track.querySelectorAll("img")) img.addEventListener("load", layout, { once: true });
+  sticky.append(
+    el("div", { class: "car-bar" }, el("span", { class: "tag" }, label, el("small", { class: "sc-hint" }, "  scroll down to move through them")),
+      el("span", { class: "car-nav" }, count,
+        el("button", { type: "button", class: "ghost round", onclick: step(-1), "aria-label": "Previous product" }, "←"),
+        el("button", { type: "button", class: "ghost round", onclick: step(1), "aria-label": "Next product" }, "→"))),
+    track, el("div", { class: "sc-progress", "aria-hidden": "true" }, bar));
+  return el("div", { class: "sc" }, pin);
+}
+
+// The new-product form: grouped steps with guidance, a photo upload, unit suggestions and a live preview card.
+// A stepped form in the product form's style: numbered boxes, chips for short choices, switches for yes/no and a live
+// preview card beside it. Each field: { name, label, type, options, placeholder, hint, attrs, wide, multi, suggest }.
+//   type: text | textarea | number | money | date | datetime-local | choice (chips) | select | tags (comma list with
+//   suggestion chips) | switch | custom (field.build(form) returns the element and field.value(form) the value)
+function stepForm({ steps, submit, note, preview, tips, onSubmit, cls = "" }) {
+  const f = el("form", { class: "np sf " + cls, novalidate: true });
+  const all = steps.flatMap((s) => s.fields);
+  const label = (fd, extra) => el("span", { class: "np-label" }, fd.label, extra || null);
+  const control = (fd) => {
+    const a = { name: fd.name, placeholder: fd.placeholder, required: fd.required, ...(fd.attrs || {}) };
+    switch (fd.type) {
+      case "textarea": {
+        const max = Number(a.maxlength || 2000), counter = el("small", { class: "np-count" }, `0 / ${max}`);
+        const ta = el("textarea", { rows: "4", maxlength: String(max), ...a });
+        ta.addEventListener("input", () => { counter.textContent = `${ta.value.length} / ${max}`; });
+        return el("label", { class: "np-field" + (fd.wide ? " wide" : "") }, label(fd, counter), ta, fd.hint ? el("small", { class: "hint" }, fd.hint) : null);
+      }
+      case "money":
+        return el("label", { class: "np-field np-price" }, label(fd),
+          el("span", { class: "np-money" }, el("input", { type: "number", min: "0", step: "0.01", inputmode: "decimal", placeholder: "0", ...a }), el("i", {}, fd.unit || "AED")),
+          fd.hint ? el("small", { class: "hint" }, fd.hint) : null);
+      case "choice": {
+        const hidden = el("input", { type: "hidden", name: fd.name, value: fd.value ?? "" });
+        const chips = el("div", { class: "np-chips" }, fd.options.map((o) => {
+          const [v, text] = Array.isArray(o) ? o : [o, words(o)];
+          return el("button", { type: "button", class: "ghost np-chip", "data-v": v, onclick: () => {
+            hidden.value = hidden.value === v && !fd.required ? "" : v; paint(); } }, text);
+        }));
+        return el("div", { class: "np-field" + (fd.wide ? " wide" : "") }, label(fd), chips, hidden, fd.hint ? el("small", { class: "hint" }, fd.hint) : null);
+      }
+      case "tags": {
+        const input = el("input", { type: fd.strict ? "hidden" : "text", ...a });
+        const chips = el("div", { class: "np-chips" }, (fd.suggest || []).map((o) => el("button", { type: "button", class: "ghost np-chip", "data-tag": o, onclick: () => {
+          const now = input.value.split(",").map((x) => x.trim()).filter(Boolean);
+          input.value = (now.includes(o) ? now.filter((x) => x !== o) : [...now, o]).join(", "); paint(); } }, words(o))));
+        return el(fd.strict ? "div" : "label", { class: "np-field" + (fd.wide ? " wide" : "") }, label(fd), input, chips, el("small", { class: "hint" }, fd.hint || (fd.strict ? "Pick any that apply." : "Pick from the list or type your own, separated by commas.")));
+      }
+      case "switch":
+        return el("label", { class: "np-switch" }, el("input", { type: "checkbox", name: fd.name, checked: !!fd.value }), el("span", { class: "np-knob", "aria-hidden": "true" }),
+          el("span", {}, el("b", {}, fd.label), fd.hint ? el("small", {}, fd.hint) : null));
+      case "select":
+        return el("label", { class: "np-field" }, label(fd), el("select", { name: fd.name }, fd.options.map((o) => el("option", { value: o }, words(o) || "—"))));
+      case "custom":
+        return fd.build(f, () => paint());
+      default:
+        return el("label", { class: "np-field" + (fd.wide ? " wide" : "") }, label(fd),
+          el("input", { type: fd.type || "text", step: fd.type === "number" ? "any" : undefined, ...a }), fd.hint ? el("small", { class: "hint" }, fd.hint) : null);
+    }
+  };
+  const read = () => {
+    const out = {};
+    for (const fd of all) {
+      if (fd.type === "custom") { const v = fd.value(f); if (v !== undefined) out[fd.name] = v; continue; }
+      const input = f.elements[fd.name];
+      if (fd.type === "switch") { out[fd.name] = input.checked; continue; }
+      const v = (input.value || "").trim();
+      if (v === "") continue;
+      if (fd.type === "number" || fd.type === "money") out[fd.name] = Number(v);
+      else if (fd.type === "tags") out[fd.name] = v.split(",").map((x) => x.trim()).filter(Boolean);
+      else if (fd.type === "datetime-local") out[fd.name] = new Date(v).toISOString();
+      else out[fd.name] = v;
+    }
+    return out;
+  };
+  const pv = el("div", { class: "sf-preview" });
+  let ready = false; // custom fields can ask for a repaint while the form is still being built
+  function paint() {
+    if (!ready) return;
+    for (const fd of all) {
+      if (fd.type === "choice") for (const c of f.elements[fd.name].closest(".np-field").querySelectorAll("[data-v]"))
+        c.classList.toggle("on", c.dataset.v === f.elements[fd.name].value);
+      if (fd.type === "tags") { const now = f.elements[fd.name].value.split(",").map((x) => x.trim());
+        for (const c of f.elements[fd.name].closest(".np-field").querySelectorAll("[data-tag]")) c.classList.toggle("on", now.includes(c.dataset.tag)); }
+    }
+    if (preview) pv.replaceChildren(preview(read()));
+  }
+  f.append(
+    el("div", { class: "np-steps" }, steps.map((st, i) => {
+      const rows = [], buf = [];
+      const flush = () => { if (buf.length) rows.push(buf.length > 1 ? el("div", { class: "np-row" }, buf.splice(0)) : buf.pop()); };
+      for (const fd of st.fields) { const c = control(fd); if (fd.half) { buf.push(c); if (buf.length === 2) flush(); } else { flush(); rows.push(c); } }
+      flush();
+      return el("fieldset", { class: "np-step" }, el("legend", {}, el("b", {}, pad(i + 1)), st.title),
+        st.lede ? el("p", { class: "np-lede" }, st.lede) : null, ...rows,
+        i === steps.length - 1 ? el("div", { class: "np-submit" }, el("button", { type: "submit" }, submit), note ? el("small", { class: "muted" }, note) : null) : null);
+    })),
+    preview ? el("aside", { class: "np-preview" }, el("p", { class: "tag" }, "(how it will look)"), pv,
+      tips ? el("ul", { class: "np-tips" }, tips.map((x) => el("li", {}, x))) : null) : null);
+  f.addEventListener("input", paint);
+  f.addEventListener("change", paint);
+  f.addEventListener("submit", safe(async (e) => {
+    e.preventDefault();
+    const out = read();
+    const missing = all.find((fd) => fd.required && (out[fd.name] === undefined || out[fd.name] === ""));
+    if (missing) { flash(`Fill in "${missing.label}".`, true); f.elements[missing.name]?.focus?.(); return; }
+    await onSubmit(out);
+  }));
+  ready = true;
+  paint();
+  return f;
+}
+
+// The card shown beside a step form: a picture, a tag line, a title, a line of text and a few facts.
+function previewCard({ img, tag, title, text, facts = [] }) {
+  const im = el("div", { class: "sf-img" }); im.style.backgroundImage = `url("${img}")`;
+  return el("article", { class: "sf-card" }, im, el("div", { class: "sf-body" },
+    tag ? el("p", { class: "tag" }, tag) : null, el("h3", {}, title), text ? el("p", { class: "sf-text" }, text) : null,
+    facts.length ? el("dl", { class: "sf-facts" }, facts.map(([k, v]) => el("div", {}, el("dt", {}, k), el("dd", {}, v)))) : null));
+}
+
+const AREAS = ["liwa", "madinat_zayed", "ghayathi", "ruwais", "mirfa", "sila", "delma", "other"];
+// rough centre of each area, used when an event has no map pin
+const AREA_CENTRE = { liwa: [23.13, 53.77], madinat_zayed: [23.68, 53.70], ghayathi: [23.84, 52.81], ruwais: [24.11, 52.73],
+                      mirfa: [24.10, 53.44], sila: [24.05, 51.76], delma: [24.50, 52.31], other: [23.13, 53.77] };
+const when = (v) => v ? new Date(v).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "Not set";
+const day = (v) => v ? new Date(v + "T00:00:00").toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }) : "Not set";
+
+function productForm(existing) {
+  const f = el("form", { class: "np", novalidate: true });
+  const field = (name, label, attrs = {}, hint) => {
+    const input = el(attrs.tag || "input", { name, ...attrs, tag: undefined });
+    return el("label", { class: "np-field" }, el("span", { class: "np-label" }, label), input, hint ? el("small", { class: "hint" }, hint) : null);
+  };
+  const UNITS = ["kg", "500 g", "box", "jar", "bottle", "piece", "bunch", "pack", "litre", "per person"];
+  const unitChips = el("div", { class: "np-chips" }, UNITS.map((u) => el("button", { type: "button", class: "ghost np-chip", onclick: () => {
+    f.elements.unit.value = u; paint(); } }, u)));
+  const drop = el("div", { class: "np-drop empty", role: "button", tabindex: "0", "aria-label": "Upload a photo" },
+    el("span", {}, el("b", {}, "Add a photo"), el("small", {}, "JPG, PNG or WebP. A clear, bright picture of the product on its own sells best.")));
+  const file = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", class: "hidden" });
+  const image = el("input", { type: "hidden", name: "image_url" });
+  const pickPhoto = () => file.click();
+  drop.addEventListener("click", pickPhoto);
+  drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pickPhoto(); } });
+  file.addEventListener("change", safe(async () => {
+    if (!file.files[0]) return;
+    drop.classList.add("busy");
+    try { const up = await Liwa.upload("image", file.files[0]); image.value = up.url; flash("Photo uploaded"); }
+    finally { drop.classList.remove("busy"); }
+    paint();
+  }));
+  const counter = el("small", { class: "np-count" }, "0 / 2000");
+  const stock = el("input", { type: "checkbox", name: "is_available", checked: true });
+
+  // live preview
+  const pvImg = el("img", { src: pic(existing), alt: "" });
+  const pvName = el("h3", {}), pvDesc = el("p", { class: "pcard-desc" }), pvPrice = el("p", { class: "price" });
+  const pvState = el("span", { class: "pcard-state" });
+  const preview = el("article", { class: "pcard np-card" },
+    el("div", { class: "pcard-img" }, pvImg, el("span", { class: "pcard-no" }, pad(existing + 1)), pvState),
+    el("div", { class: "pcard-body" }, pvName, pvDesc, pvPrice));
+  const paint = () => {
+    const v = (k) => (f.elements[k].value || "").trim();
+    pvName.textContent = v("name_en") || v("name_ar") || "Your product's name";
+    pvDesc.textContent = v("description_en") || "A line or two about it appears here.";
+    const price = Number(v("price_aed"));
+    pvPrice.replaceChildren(price ? fmt(price.toFixed(2)) : "0.00", el("small", {}, " AED" + (v("unit") ? " / " + v("unit") : "")));
+    pvImg.src = image.value || pic(existing);
+    drop.classList.toggle("empty", !image.value);
+    drop.style.backgroundImage = image.value ? `url("${image.value}")` : "";
+    pvState.textContent = stock.checked ? "in stock" : "paused";
+    preview.classList.toggle("off", !stock.checked);
+    counter.textContent = `${v("description_en").length} / 2000`;
+    for (const c of unitChips.children) c.classList.toggle("on", c.textContent === v("unit"));
+  };
+
+  f.append(
+    el("div", { class: "np-steps" },
+      el("fieldset", { class: "np-step" }, el("legend", {}, el("b", {}, "01"), "What is it?"),
+        el("p", { class: "np-lede" }, "Give it the name visitors would ask for. Add the Arabic name too if you have one: visitors can read either."),
+        el("div", { class: "np-row" },
+          field("name_en", "Name in English", { maxlength: "200", placeholder: "e.g. Khalas dates, premium" }),
+          field("name_ar", "Name in Arabic", { maxlength: "200", dir: "rtl", placeholder: "مثال: تمر خلاص" })),
+        el("label", { class: "np-field" }, el("span", { class: "np-label" }, "Description", counter),
+          el("textarea", { name: "description_en", rows: "4", maxlength: "2000",
+            placeholder: "What it is, how and where it's made or grown, what it tastes like, and why it's special to Liwa." }),
+          el("small", { class: "hint" }, "Two or three sentences. Mention the season, the farm or the family recipe if there is one.")),
+        field("description_ar", "Description in Arabic (optional)", { tag: "textarea", rows: "3", maxlength: "2000", dir: "rtl" })),
+      el("fieldset", { class: "np-step" }, el("legend", {}, el("b", {}, "02"), "Price and unit"),
+        el("p", { class: "np-lede" }, "The price is for one unit, exactly as visitors will pay it."),
+        el("div", { class: "np-row" },
+          el("label", { class: "np-field np-price" }, el("span", { class: "np-label" }, "Price"),
+            el("span", { class: "np-money" }, el("input", { name: "price_aed", type: "number", min: "0", step: "0.01", inputmode: "decimal", placeholder: "0.00", required: true }), el("i", {}, "AED"))),
+          field("unit", "Sold by", { maxlength: "50", placeholder: "kg, box, jar…" }, "Pick one below or type your own.")),
+        unitChips),
+      el("fieldset", { class: "np-step" }, el("legend", {}, el("b", {}, "03"), "Photo"),
+        el("p", { class: "np-lede" }, "A photo helps visitors recognise it at your stall and order it again later. Without one, a picture of the region is shown."),
+        drop, file, image),
+      el("fieldset", { class: "np-step" }, el("legend", {}, el("b", {}, "04"), "Availability"),
+        el("label", { class: "np-switch" }, stock, el("span", { class: "np-knob", "aria-hidden": "true" }),
+          el("span", {}, el("b", {}, "In stock now"), el("small", {}, "Visitors can order it straight away. Untick to add it paused and restock it later."))),
+        el("div", { class: "np-submit" },
+          el("button", { type: "submit" }, "Add product"),
+          el("small", { class: "muted" }, "You can change the price, pause it or reorder it at any time.")))),
+    el("aside", { class: "np-preview" }, el("p", { class: "tag" }, "(how visitors will see it)"), preview,
+      el("ul", { class: "np-tips" },
+        el("li", {}, "Short names read best on phones."),
+        el("li", {}, "Say what's in a box or jar (weight or count)."),
+        el("li", {}, "Seasonal? Say when it's available in the description."))));
+
+  f.addEventListener("input", paint);
+  f.addEventListener("change", paint);
+  f.addEventListener("submit", safe(async (e) => {
+    e.preventDefault();
+    const v = (k) => (f.elements[k].value || "").trim() || null;
+    if (!v("name_en") && !v("name_ar")) { flash("Give the product a name (English or Arabic).", true); f.elements.name_en.focus(); return; }
+    if (v("price_aed") === null || Number(v("price_aed")) < 0) { flash("Add a price in AED.", true); f.elements.price_aed.focus(); return; }
+    await Liwa.post(`${B}/products`, { name_en: v("name_en"), name_ar: v("name_ar"), description_en: v("description_en"),
+      description_ar: v("description_ar"), price_aed: v("price_aed"), unit: v("unit"), image_url: v("image_url"), is_available: stock.checked });
+    flash("Product added"); go("products");
+  }));
+  paint();
+  return f;
+}
+
+// The home banner: one wavy panorama of six pictures.
+function heroOf(p, counts = {}) {
+  const STOPS = [
+    ["profile", "Your story", "Profile and page", p.cover_url || "/img/ch-farms.jpg"],
+    ["products", "Inventory", counts.stock !== undefined ? `${counts.stock} in stock` : "Products", "/img/liwa-dates.jpg"],
+    ["orders", "Orders", counts.orders !== undefined ? `${counts.orders} waiting` : "From visitors", "/img/ch-crafts.jpg"],
+    ["gigs", "Gigs", counts.gigs !== undefined ? `${counts.gigs} open now` : "For young creators", "/img/ch-creators.jpg"],
+    ["events", "Events", counts.events !== undefined ? `${counts.events} coming up` : "Tours and workshops", "/img/ch-festival.jpg"],
+    ["internships", "Internships", "Train young people", "/img/ch-stories.jpg"],
+  ];
+  const band = el("div", { class: "wv-band" }, STOPS.map(([, , , src]) => el("div", { class: "wv-panel" }, el("img", { src, alt: "" }))));
+
+  return el("section", { class: "wv-hero" },
+    el("div", { class: "wv-intro" },
+      el("div", {}, el("p", { class: "tag" }, `(${words(p.category) || "business"} · ${words(p.area) || "al dhafra"})`),
+        el("h2", { class: "display" }, p.name_en || "Your business")),
+      el("div", { class: "wv-intro-r" },
+        el("p", { class: "hero-line" }, (p.story_en || "Rooted in Liwa. Told by young creators.").slice(0, 160)),
+        el("a", { class: "pill-link", href: `/b/${p.id}` }, "View public page", el("span", {}, "→")))),
+    el("div", { class: "wv-scroll" }, el("div", { class: "wv" }, band)));
 }
 
 // ---- orders chart: one series (orders per day), bars with a hover tooltip and a table view ----
@@ -220,7 +493,9 @@ const views = {
     const tile = (n, label, key, accent) => el("button", { type: "button", class: "stat-tile" + (accent ? " accent" : ""),
       onclick: () => openPage(key) }, el("b", {}, pad(n)), el("span", {}, label), el("i", {}, "→"));
     const stall = await views.stall().catch(() => null);
-    return el("div", { class: "home" }, heroOf(p),
+    const counts = { stock: products.filter((r) => r.is_available).length, orders: pending, events: upcoming.length,
+                     gigs: gigs.filter((g) => g.status === "open").length };
+    return el("div", { class: "home" }, heroOf(p, counts),
       stall ? el("div", { class: "home-stall" }, stall) : null,
       el("div", { class: "stat-row" },
         tile(pending, "orders waiting", "orders", pending > 0),
@@ -337,10 +612,11 @@ const views = {
       [ids[i], ids[j]] = [ids[j], ids[i]]; await Liwa.post(`${B}/products/reorder`, { ids }); go("products");
     };
     const card = (r, i) => el("article", { class: "pcard" + (r.is_available ? "" : " off") },
-      el("div", { class: "pcard-img" }, el("img", { src: r.image_url || pic(i), alt: "", loading: "lazy" }),
+      el("div", { class: "pcard-img" }, el("img", { src: r.image_url || pic(i), alt: "", loading: "lazy", draggable: "false" }),
         el("span", { class: "pcard-no" }, pad(i + 1)), el("span", { class: "pcard-state" }, r.is_available ? "in stock" : "paused")),
       el("div", { class: "pcard-body" },
         el("h3", {}, r.name_en || r.name_ar),
+        r.description_en ? el("p", { class: "pcard-desc" }, r.description_en) : null,
         el("p", { class: "price" }, fmt(r.price_aed), el("small", {}, " AED" + (r.unit ? " / " + r.unit : ""))),
         el("div", { class: "pcard-actions" },
           button("←", move(i, -1), "ghost round"), button("→", move(i, 1), "ghost round"),
@@ -348,28 +624,13 @@ const views = {
             await Liwa.patch(`${B}/products/${r.id}`, { is_available: !r.is_available }); go("products"); }, "ghost"),
           button("Price", async () => { await Liwa.patch(`${B}/products/${r.id}`, { price_aed: Number(ask("New price", r.price_aed)) }); go("products"); }, "ghost"),
           button("Delete", async () => { await Liwa.del(`${B}/products/${r.id}`); go("products"); }, "ghost danger"))));
-    // A row that drifts on its own forever: the cards are laid out twice (or more, for short lists) and the track
-    // slides by exactly one copy, so the loop has no seam. Hovering pauses it so the buttons can be used.
-    const loop = (make, n, cls, secs) => {
-      const reps = Math.max(1, Math.ceil(8 / Math.max(n, 1)));
-      const half = () => Array.from({ length: reps }, () => Array.from({ length: n }, (_, i) => make(i))).flat();
-      const track = el("div", { class: "loop-track" }, half(), half());
-      track.style.animationDuration = `${secs * reps * n}s`;
-      return el("div", { class: "loop " + cls }, track);
-    };
-    const tile = (i) => el("figure", { class: "ptile" }, el("img", { src: rows[i].image_url || pic(i + 3), alt: "", loading: "lazy" }),
-      el("figcaption", {}, rows[i].name_en || rows[i].name_ar));
-    const total = rows.reduce((t, r) => t + (r.is_available ? 1 : 0), 0);
+    const inStock = rows.filter((r) => r.is_available).length;
     return el("div", {}, el("h2", {}, "Products"),
-      rows.length ? el("div", { class: "pstats" },
-        el("span", {}, el("b", {}, pad(rows.length)), "products"), el("span", {}, el("b", {}, pad(total)), "in stock"),
-        el("span", {}, el("b", {}, pad(rows.length - total)), "paused"), el("span", { class: "tag" }, "(hover a card to stop the reel)")) : null,
-      rows.length ? loop((i) => card(rows[i], i), rows.length, "cards", 7) : el("p", { class: "muted" }, "No products yet. Add your first one below."),
-      rows.length ? loop(tile, rows.length, "tiles reverse", 5) : null,
+      rows.length ? statRow([{ value: pad(rows.length), label: "Products", accent: true }, { value: pad(inStock), label: "In stock" },
+        { value: pad(rows.length - inStock), label: "Paused" }]) : null,
+      rows.length ? scrollCarousel(rows.map(card), "(your products)") : el("p", { class: "muted" }, "No products yet. Add your first one below."),
       el("h2", {}, "New product"),
-      form([["name_en", "Name"], ["price_aed", "Price AED", "number"], ["unit", "Unit"],
-            ["description_en", "Description", "textarea"], ["image_url", "Image URL (/uploads/...)"]],
-        "Create", async (d) => { await Liwa.post(`${B}/products`, d); go("products"); }));
+      productForm(rows.length));
   },
 
   async orders() {
@@ -411,56 +672,100 @@ const views = {
 
   async gigs() {
     const gigs = await Liwa.get(`${B}/gigs`);
-    const out = el("div", {}, el("h2", {}, "Gigs"));
-    const panel = el("div");
-    const actions = (g) => [
-      g.status === "draft" ? button("Open", async () => { await Liwa.post(`${B}/gigs/${g.id}/open`); go("gigs"); }) : null,
-      ["draft", "open", "filled"].includes(g.status) ? button("Cancel", async () => { await Liwa.post(`${B}/gigs/${g.id}/cancel`); go("gigs"); }, "ghost danger") : null,
-      g.status === "open" ? button("Invite student", async () => {
-        await Liwa.post(`${B}/gigs/${g.id}/invite`, { student_id: ask("Student id (see Students tab)") }); flash("Invited"); }, "ghost") : null,
-      button("Applicants", async () => {
-        const apps = await Liwa.get(`${B}/gigs/${g.id}/applications`);
-        const rows = apps.map((a) => ({ ...a, student_name: a.student.full_name, is_minor: a.student.is_minor, skills: a.student.skills }));
-        show(panel, el("h3", {}, `Applicants: ${g.title_en || g.title_ar}`),
-          el("div", { class: "row-actions" }, apps.map((a) => studentLink(a.student.id || a.student_id, a.student.full_name))),
-          table(rows, ["student_name", "is_minor", "skills", "initiated_by", "message", "status"], (a) =>
-            a.status === "pending" && a.initiated_by === "student" ? [
-              button("Accept", async () => { await Liwa.patch(`${B}/applications/${a.id}`, { status: "accepted" }); flash("Accepted: collaboration started"); go("gigs"); }),
-              button("Reject", async () => { await Liwa.patch(`${B}/applications/${a.id}`, { status: "rejected" }); go("gigs"); }, "danger")] : []));
-      }, "ghost"),
-    ];
-    if (!gigs.length) out.append(el("p", { class: "muted" }, "No gigs yet. Create a draft below."));
-    else {
-      const float = el("img", { class: "echo-pic", alt: "", src: pic(0) });
-      const detail = el("div", { class: "echo-detail" });
-      const lines = gigs.map((g, i) => {
-        const line = el("button", { type: "button", class: "echo-line" }, g.title_en || g.title_ar, el("small", {}, `(${words(g.status)})`));
-        const pick = () => {
-          lines.forEach((l) => l.classList.toggle("on", l === line));
-          float.src = pic(i + 2);
-          detail.replaceChildren(
-            el("div", { class: "facts" },
-              el("span", {}, el("i", {}, "fee"), `${fmt(g.fee_aed)} AED`), el("span", {}, el("i", {}, "commission"), `${fmt(g.commission_percent)}%`),
-              el("span", {}, el("i", {}, "deadline"), fmt(g.deadline) || "—"), el("span", {}, el("i", {}, "skills"), fmt(g.skills_needed) || "—"),
-              el("span", {}, el("i", {}, "story session"), g.requires_story_session ? "Yes" : "No")),
-            el("div", { class: "row-actions" }, actions(g)));
+    // every gig's applicants, shown on its card (no extra click)
+    const apps = await Promise.all(gigs.map((g) => Liwa.get(`${B}/gigs/${g.id}/applications`).catch(() => [])));
+    const DELIV = { reel: "reel", post: "post", story: "story", video: "video", photo_set: "photo set", article: "article", other: "other" };
+    const delivText = (ds) => (ds || []).map((d) => `${d.count} ${DELIV[d.type] || words(d.type)}${d.count > 1 ? "s" : ""} on ${words(d.platform)}`).join(" · ");
+    const applicant = (g, a) => el("li", { class: "gg-app" },
+      el("span", { class: "gg-av" }, (a.student.full_name || "?").charAt(0)),
+      el("span", { class: "gg-who" }, studentLink(a.student.id || a.student_id, a.student.full_name),
+        el("small", {}, [a.initiated_by === "business" ? "you invited them" : "applied", a.student.is_minor ? "under 18" : null].filter(Boolean).join(" · ")),
+        (a.student.skills || []).length ? el("span", { class: "chips" }, a.student.skills.slice(0, 3).map((x) => el("span", {}, words(x)))) : null,
+        a.message ? el("q", {}, a.message) : null),
+      el("span", { class: "gg-act" }, el("span", { class: "t-chip " + ({ accepted: "good", pending: "wait" }[a.status] || "bad") }, words(a.status)),
+        a.status === "pending" && a.initiated_by === "student" ? [
+          button("Accept", async () => { await Liwa.patch(`${B}/applications/${a.id}`, { status: "accepted" }); flash("Accepted: collaboration started"); go("gigs"); }),
+          button("Reject", async () => { await Liwa.patch(`${B}/applications/${a.id}`, { status: "rejected" }); go("gigs"); }, "ghost danger")] : null));
+    const card = (g, i) => {
+      const list = apps[i] || [];
+      const im = el("div", { class: "gg-img" }, el("span", { class: "t-chip " + ({ open: "good", completed: "good", draft: "wait", filled: "wait" }[g.status] || "bad") }, words(g.status)));
+      im.style.backgroundImage = `url("${pic(i + 2)}")`;
+      return el("article", { class: "gg" }, im,
+        el("div", { class: "gg-body" },
+          el("p", { class: "tag" }, `(gig ${pad(i + 1)})`),
+          el("h3", {}, g.title_en || g.title_ar),
+          g.brief_en ? el("p", { class: "gg-brief" }, g.brief_en) : null,
+          el("dl", { class: "gg-facts" },
+            el("div", {}, el("dt", {}, "Fee"), el("dd", {}, `${fmt(g.fee_aed)} AED`)),
+            el("div", {}, el("dt", {}, "Commission"), el("dd", {}, `${fmt(g.commission_percent)}%`)),
+            el("div", {}, el("dt", {}, "Deadline"), el("dd", {}, g.deadline ? when(g.deadline) : "Open")),
+            el("div", {}, el("dt", {}, "Story session"), el("dd", {}, g.requires_story_session ? "Yes" : "No"))),
+          el("p", { class: "gg-deliv" }, el("b", {}, "To deliver: "), delivText(g.deliverables) || "—"),
+          (g.skills_needed || []).length ? el("span", { class: "chips" }, g.skills_needed.map((x) => el("span", {}, words(x)))) : null,
+          el("div", { class: "row-actions" },
+            g.status === "draft" ? button("Open it to students", async () => { await Liwa.post(`${B}/gigs/${g.id}/open`); go("gigs"); }) : null,
+            g.status === "open" ? button("Invite a student", async () => {
+              await Liwa.post(`${B}/gigs/${g.id}/invite`, { student_id: ask("Student id (see the Students tab)") }); flash("Invited"); go("gigs"); }, "ghost") : null,
+            ["draft", "open", "filled"].includes(g.status) ? button("Cancel gig", async () => { await Liwa.post(`${B}/gigs/${g.id}/cancel`); go("gigs"); }, "ghost danger") : null)),
+        el("div", { class: "gg-apps" },
+          el("h4", {}, "Applicants ", el("span", { class: "dz-count" }, String(list.length))),
+          list.length ? el("ul", {}, list.map((a) => applicant(g, a)))
+            : el("p", { class: "muted" }, g.status === "draft" ? "Open the gig to let students apply." : "No one has applied yet.")));
+    };
+    const open = gigs.filter((g) => g.status === "open").length;
+    const waiting = apps.flat().filter((a) => a.status === "pending" && a.initiated_by === "student").length;
+    const deliverables = {
+      name: "deliverables", label: "Deliverables", type: "custom",
+      build: (f, repaint) => {
+        const rows = el("div", { class: "dl-rows" });
+        const add = (d = { count: 1, type: "reel", platform: "instagram" }) => {
+          const r = el("div", { class: "dl-row" },
+            el("input", { type: "number", min: "1", max: "20", value: d.count, class: "dl-count", "aria-label": "How many" }),
+            el("select", { class: "dl-type", "aria-label": "What" }, Object.entries(DELIV).map(([v, t]) => el("option", { value: v, selected: v === d.type }, t))),
+            el("span", { class: "dl-on" }, "on"),
+            el("select", { class: "dl-platform", "aria-label": "Platform" }, ["instagram", "tiktok", "snapchat", "youtube", "x"].map((v) => el("option", { value: v, selected: v === d.platform }, v === "x" ? "X" : v.charAt(0).toUpperCase() + v.slice(1)))),
+            el("button", { type: "button", class: "ghost round", "aria-label": "Remove", onclick: () => { if (rows.children.length > 1) { r.remove(); repaint(); } } }, "×"));
+          rows.append(r); repaint();
         };
-        line.addEventListener("mouseenter", () => { float.src = pic(i + 2); });
-        line.addEventListener("click", pick);
-        line._pick = pick;
-        return line;
-      });
-      out.append(el("div", { class: "echo" }, el("p", { class: "tag" }, "(rebels at work)"), el("div", { class: "echo-lines" }, lines), float), detail);
-      lines[0]._pick();
-    }
-    out.append(panel, el("h2", {}, "New gig"),
-      form([["title_en", "Title"], ["brief_en", "Brief", "textarea"],
-            ["deliverables", 'Deliverables JSON e.g. [{"type":"reel","count":2,"platform":"instagram"}]', "json"],
-            ["skills_needed", "Skills (comma separated)", "list"], ["fee_aed", "Fee AED", "number"],
-            ["commission_percent", "Commission %", "number"], ["deadline", "Deadline", "datetime-local"],
-            ["requires_story_session", "Requires story session", "checkbox"]],
-        "Create draft", async (d) => { await Liwa.post(`${B}/gigs`, d); go("gigs"); }));
-    return out;
+        add();
+        return el("div", { class: "np-field" }, el("span", { class: "np-label" }, "What the creator will post"), rows,
+          el("button", { type: "button", class: "ghost dl-add", onclick: () => add({ count: 1, type: "post", platform: "instagram" }) }, "+ Add another"),
+          el("small", { class: "hint" }, "For example: 2 reels on Instagram and 1 video on TikTok."));
+      },
+      value: (f) => [...f.querySelectorAll(".dl-row")].map((r) => ({ count: Number(r.querySelector(".dl-count").value) || 1,
+        type: r.querySelector(".dl-type").value, platform: r.querySelector(".dl-platform").value })),
+    };
+    return el("div", {}, el("h2", {}, "Gigs"),
+      statRow([{ value: pad(gigs.length), label: "Gigs", accent: true }, { value: pad(open), label: "Open to students", tone: "green" },
+               { value: pad(waiting), label: "Applicants to answer", tone: "purple" }]),
+      gigs.length ? el("div", { class: "gg-list" }, gigs.map(card)) : el("p", { class: "muted" }, "No gigs yet. Create your first one below."),
+      el("h2", {}, "New gig"),
+      stepForm({
+        submit: "Create draft", note: "It stays a draft until you open it to students.",
+        steps: [
+          { title: "What do you need?", lede: "Young creators read this first. Say what you want made and why it matters to your business.", fields: [
+            { name: "title_en", label: "Title", placeholder: "e.g. Harvest-day reel for our date farm", required: true, attrs: { maxlength: "200" } },
+            { name: "brief_en", label: "Brief", type: "textarea", required: true, attrs: { maxlength: "5000" },
+              placeholder: "What to film or write, the story to tell, what to show, and anything to avoid.",
+              hint: "Mention the place, the people and the heritage behind it." }] },
+          { title: "What to deliver", lede: "List each piece and where it will be posted.", fields: [
+            deliverables,
+            { name: "skills_needed", label: "Skills needed", type: "tags", strict: true, suggest: ["video", "photography", "editing", "design", "copywriting_en", "copywriting_ar", "voiceover"] }] },
+          { title: "Pay and timing", lede: "The fee is paid for the finished work. Commission is the share of sales made with the creator's code.", fields: [
+            { name: "fee_aed", label: "Fee", type: "money", half: true, hint: "Paid when you approve the work." },
+            { name: "commission_percent", label: "Commission", type: "money", unit: "%", half: true, hint: "Of sales through their creator code." },
+            { name: "deadline", label: "Deadline", type: "datetime-local", hint: "Leave empty if there's no fixed date." }] },
+          { title: "Story session", fields: [
+            { name: "requires_story_session", label: "Meet the creator first", type: "switch", value: true,
+              hint: "A short session where you tell the creator the story behind your business. Under 18, it happens in public with a supervisor." }] },
+        ],
+        preview: (v) => previewCard({ img: pic(gigs.length + 2), tag: "(new gig · draft)", title: v.title_en || "Your gig's title",
+          text: v.brief_en || "The brief appears here.",
+          facts: [["Fee", `${fmt(v.fee_aed || 0)} AED`], ["Commission", `${fmt(v.commission_percent || 0)}%`], ["Deadline", v.deadline ? when(v.deadline) : "Open"],
+                  ["Deliver", delivText(v.deliverables) || "—"]] }),
+        tips: ["A clear brief gets better applications.", "Say what's special: the farm, the craft, the family.", "Fair fees attract the best creators."],
+        onSubmit: async (d) => { await Liwa.post(`${B}/gigs`, d); flash("Gig saved as a draft"); go("gigs"); },
+      }));
   },
 
   async students(query = "") {
@@ -477,11 +782,37 @@ const views = {
         (st.endorsements || []).length ? el("span", { class: "stu-endorse" }, "★ Endorsed by ", st.endorsements.map((e) => e.ambassador_first_name).join(", ")) : null,
         el("span", { class: "stu-go" }, "View profile →"));
     })) : el("p", { class: "muted" }, "No students match.");
-    return el("div", {}, el("h2", {}, "Find young creators"),
-      form([["skills", "Skills (comma)"], ["platforms", "Platforms (comma)"],
-            ["area", "Area", "select", ["", "liwa", "madinat_zayed", "ghayathi", "ruwais", "mirfa", "sila", "delma", "other"]],
-            ["education_level", "Level", "select", ["", "school", "university"]], ["min_rating", "Min rating", "number"]],
-        "Search", async (d) => render(await views.students("&" + new URLSearchParams(d).toString()))),
+    // filters: chip groups that apply straight away, kept when the page redraws
+    const q = new URLSearchParams(query.replace(/^&/, ""));
+    const state = { skills: (q.get("skills") || "").split(",").filter(Boolean), platforms: (q.get("platforms") || "").split(",").filter(Boolean),
+                    area: q.get("area") || "", education_level: q.get("education_level") || "", min_rating: q.get("min_rating") || "" };
+    const apply = safe(async () => {
+      const p = new URLSearchParams();
+      if (state.skills.length) p.set("skills", state.skills.join(","));
+      if (state.platforms.length) p.set("platforms", state.platforms.join(","));
+      for (const k of ["area", "education_level", "min_rating"]) if (state[k]) p.set(k, state[k]);
+      render(await views.students(p.toString() ? "&" + p.toString() : ""));
+    });
+    const group = (title, key, options, multi) => el("div", { class: "fb-group" }, el("span", { class: "fb-title" }, title),
+      el("div", { class: "fb-chips" }, options.map(([v, text]) => {
+        const on = multi ? state[key].includes(v) : state[key] === v;
+        return el("button", { type: "button", class: "ghost fb-chip" + (on ? " on" : ""), "aria-pressed": String(on), onclick: () => {
+          if (multi) state[key] = on ? state[key].filter((x) => x !== v) : [...state[key], v];
+          else state[key] = on ? "" : v;
+          apply(); } }, text);
+      })));
+    const opts = (list) => list.map((v) => [v, words(v).replace(/\b(en|ar)$/, (m) => m.toUpperCase())]);
+    const active = state.skills.length + state.platforms.length + ["area", "education_level", "min_rating"].filter((k) => state[k]).length;
+    const filters = el("div", { class: "fb" },
+      group("Skills", "skills", opts(["video", "photography", "editing", "design", "copywriting_en", "copywriting_ar", "voiceover"]), true),
+      group("Posts on", "platforms", [["instagram", "Instagram"], ["tiktok", "TikTok"], ["snapchat", "Snapchat"], ["youtube", "YouTube"], ["x", "X"]], true),
+      group("Lives in", "area", opts(["liwa", "madinat_zayed", "ghayathi", "ruwais", "mirfa", "sila", "delma"]), false),
+      el("div", { class: "fb-pair" },
+        group("Studying at", "education_level", [["school", "School"], ["university", "University"]], false),
+        group("Rating", "min_rating", [["3", "3★ and up"], ["4", "4★ and up"], ["4.5", "4.5★ and up"]], false)),
+      el("div", { class: "fb-foot" }, el("span", {}, `${page.total} creator${page.total === 1 ? "" : "s"} match`),
+        active ? el("button", { type: "button", class: "ghost fb-clear", onclick: () => { for (const k in state) state[k] = Array.isArray(state[k]) ? [] : ""; apply(); } }, `Clear ${active} filter${active > 1 ? "s" : ""}`) : null));
+    return el("div", {}, el("h2", {}, "Find young creators"), filters,
       el("p", { class: "tag" }, `(${page.total} creators · click one to open their profile)`), grid);
   },
 
@@ -566,7 +897,9 @@ const views = {
 
     const showDetail = (e) => {
       chosen = e;
-      if (!e) { detail.replaceChildren(); return; }
+      if (!e) { detail.replaceChildren(el("div", { class: "ev-empty" }, el("p", { class: "tag" }, "(event details)"),
+        el("h3", {}, "Pick an event"), el("p", { class: "muted" }, "Click a day on the calendar or an event in the list to see everything about it here."))); paint(); return; }
+      panel.replaceChildren();
       const d = e.starts_at ? new Date(e.starts_at) : null, end = e.ends_at ? new Date(e.ends_at) : null;
       detail.replaceChildren(el("article", { class: "ev-card" },
         (() => { const im = el("div", { class: "ev-img" }, el("span", { class: "ev-status s-" + e.status }, words(e.status)));
@@ -581,6 +914,15 @@ const views = {
             el("span", {}, el("i", {}, "places"), fmt(e.capacity) || "—"),
             el("span", {}, el("i", {}, "price"), `${fmt(e.base_price_aed) || "0"} AED`),
             el("span", {}, el("i", {}, "volunteers"), fmt(e.volunteer_slots) || "0")),
+          e.description_en ? el("p", { class: "ev-desc" }, e.description_en) : null,
+          el("dl", { class: "ev-more" }, [
+            ["Where", [e.location_text, words(e.area)].filter(Boolean).join(" · ")],
+            ["Interests", (e.interests || []).map(words).join(", ")],
+            ["Ages", e.min_age ? `${e.min_age} and over` : "All ages"],
+            ["Family friendly", e.family_friendly ? "Yes" : "No"],
+            ["Passport stamp", e.gives_stamp ? "Yes, visitors get a stamp" : "No"],
+            ["Accessibility", e.accessibility_notes_en],
+          ].filter(([, v]) => v).map(([k, v]) => el("div", {}, el("dt", {}, k), el("dd", {}, v)))),
           e.rejection_note ? el("p", { class: "ev-note" }, "Organiser note: " + e.rejection_note) : null,
           el("div", { class: "row-actions" }, actions(e)))));
       paint();
@@ -617,20 +959,54 @@ const views = {
     }
 
     const out = el("div", {}, el("h2", {}, "Year-round events"),
-      el("div", { class: "cal" }, el("div", { class: "cal-main" }, title, grid), agenda),
-      detail, panel,
+      el("div", { class: "ev2" },
+        el("div", { class: "ev2-left" }, el("div", { class: "cal-main cal-sm" }, title, grid), agenda),
+        el("div", { class: "ev2-right" }, detail, panel)),
       el("h2", {}, "New event (draft)"),
-      form([["title_en", "Title"], ["description_en", "Description", "textarea"],
-            ["type", "Type", "select", ["tour", "heritage_site", "farm_visit", "harvest", "workshop", "seasonal_event", "other"]],
-            ["interests", "Interests (comma)", "list"],
-            ["area", "Area", "select", ["liwa", "madinat_zayed", "ghayathi", "ruwais", "mirfa", "sila", "delma", "other"]],
-            ["location_text", "Location"], ["lat", "Latitude", "number"], ["lng", "Longitude", "number"],
-            ["starts_at", "Starts", "datetime-local"], ["ends_at", "Ends", "datetime-local"], ["duration_minutes", "Duration (min)", "number"],
-            ["capacity", "Capacity", "number"], ["base_price_aed", "Price AED", "number"], ["family_friendly", "Family friendly", "checkbox"],
-            ["min_age", "Min age", "number"], ["accessibility_notes_en", "Accessibility"], ["volunteer_slots", "Volunteer slots", "number"],
-            ["gives_stamp", "Gives a stamp", "checkbox"]],
-        "Create draft", async (d) => { await Liwa.post(`${B}/events`, d); go("events"); }));
-    if (chosen) showDetail(chosen); else paint();
+      stepForm({
+        submit: "Create draft", note: "The organisers check every event before it goes on the festival calendar.",
+        steps: [
+          { title: "What is it?", lede: "Name it the way visitors would search for it, and say what they'll do.", fields: [
+            { name: "title_en", label: "Title", placeholder: "e.g. Breakfast and a date-farm walk", required: true, attrs: { maxlength: "200" } },
+            { name: "type", label: "Kind of event", type: "choice", required: true, value: "farm_visit",
+              options: ["tour", "heritage_site", "farm_visit", "harvest", "workshop", "seasonal_event", "other"] },
+            { name: "description_en", label: "Description", type: "textarea", required: true, attrs: { maxlength: "4000" },
+              placeholder: "What happens, who leads it, what visitors taste, make or see.", hint: "Two or three sentences are enough." },
+            { name: "interests", label: "Good for people who like", type: "tags", strict: true, suggest: ["heritage", "desert_nature", "farms_food", "crafts", "adventure", "family"] }] },
+          { title: "When and where", lede: "Visitors plan their festival day around this.", fields: [
+            { name: "starts_at", label: "Starts", type: "datetime-local", half: true, required: true },
+            { name: "ends_at", label: "Ends", type: "datetime-local", half: true, required: true },
+            { name: "duration_minutes", label: "Length (minutes)", type: "number", attrs: { min: "15", step: "15" }, placeholder: "Worked out from the times",
+              hint: "Leave empty to use the time between start and end." },
+            { name: "area", label: "Area", type: "choice", required: true, value: "liwa", options: AREAS },
+            { name: "location_text", label: "Meeting point", required: true, placeholder: "e.g. Main gate of the farm, Hameem road", attrs: { maxlength: "500" } },
+            { name: "lat", label: "Latitude (optional)", type: "number", half: true, placeholder: "23.13", hint: "Empty: the centre of the area is used." },
+            { name: "lng", label: "Longitude (optional)", type: "number", half: true, placeholder: "53.8" }] },
+          { title: "Who can come", lede: "Places, price and anything visitors should know before booking.", fields: [
+            { name: "capacity", label: "Places", type: "number", half: true, required: true, attrs: { min: "1" }, placeholder: "20" },
+            { name: "base_price_aed", label: "Price per person", type: "money", half: true, hint: "Use 0 for a free event." },
+            { name: "min_age", label: "Minimum age (optional)", type: "number", attrs: { min: "0" } },
+            { name: "family_friendly", label: "Family friendly", type: "switch", value: true, hint: "Children are welcome with their families." },
+            { name: "accessibility_notes_en", label: "Accessibility", placeholder: "e.g. Sandy ground, shaded seating, no wheelchair access to the grove" }] },
+          { title: "Volunteers and stamps", fields: [
+            { name: "volunteer_slots", label: "Student volunteers needed", type: "number", attrs: { min: "0" }, placeholder: "0",
+              hint: "Young people from the region can help host, guide or document it." },
+            { name: "gives_stamp", label: "Gives a passport stamp", type: "switch", value: true, hint: "Visitors collect a festival stamp for coming." }] },
+        ],
+        preview: (v) => previewCard({ img: EVENT_PIC[v.type] || pic(3), tag: `(${words(v.type || "event")} · ${words(v.area || "al dhafra")})`,
+          title: v.title_en || "Your event's title", text: v.description_en || "The description appears here.",
+          facts: [["When", v.starts_at ? when(v.starts_at) : "Not set"], ["Places", v.capacity ?? "—"],
+                  ["Price", v.base_price_aed ? `${fmt(v.base_price_aed)} AED` : "Free"], ["Stamp", v.gives_stamp ? "Yes" : "No"]] }),
+        tips: ["Give a meeting point visitors can find.", "Say what to wear or bring in the description.", "Events with a stamp draw more visitors."],
+        onSubmit: async (d) => {
+          if (new Date(d.ends_at) <= new Date(d.starts_at)) { flash("The end must be after the start.", true); return; }
+          d.duration_minutes ??= Math.round((new Date(d.ends_at) - new Date(d.starts_at)) / 60000);
+          const [lat, lng] = AREA_CENTRE[d.area] || AREA_CENTRE.liwa;
+          d.lat ??= lat; d.lng ??= lng;
+          await Liwa.post(`${B}/events`, d); flash("Event saved as a draft"); go("events");
+        },
+      }));
+    showDetail(chosen);
     return out;
   },
 
@@ -696,34 +1072,102 @@ const views = {
       list.length ? el("div", { class: "intern-grid" }, cards) : el("p", { class: "muted" }, "No internships yet. Create your first one below."),
       panel,
       el("h2", {}, "New internship (draft)"),
-      form([["title_en", "Title"], ["description_en", "What the intern will do", "textarea"],
-            ["track", "Track", "select", ["documenting", "marketing", "guiding", "hosting", "operations"]],
-            ["area", "Area", "select", ["liwa", "madinat_zayed", "ghayathi", "ruwais", "mirfa", "sila", "delma", "other"]],
-            ["starts_on", "Starts", "date"], ["ends_on", "Ends", "date"], ["hours_per_week", "Hours per week", "number"],
-            ["seats", "Places", "number"], ["stipend_aed", "Stipend per intern (AED)", "number"], ["min_age", "Minimum age (optional)", "number"],
-            ["supervisor_name", "Supervisor's name"], ["funding_requested", "Who should fund the stipend?", "select", ["committee", "business", "other"]]],
-        "Create draft", async (d) => { await Liwa.post(`${B}/internships`, d); flash("Draft created. Submit it for approval."); go("internships"); }));
+      stepForm({
+        submit: "Create draft", note: "Submit it for approval when it's ready. The organisers decide who funds the stipend.",
+        steps: [
+          { title: "The role", lede: "What will the intern learn and do with you?", fields: [
+            { name: "title_en", label: "Title", placeholder: "e.g. Farm-stay hosting trainee", required: true, attrs: { maxlength: "200" } },
+            { name: "track", label: "Track", type: "choice", required: true, value: "hosting", options: ["documenting", "marketing", "guiding", "hosting", "operations"] },
+            { name: "description_en", label: "What the intern will do", type: "textarea", attrs: { maxlength: "4000" },
+              placeholder: "A normal day, the skills they'll pick up, and who they'll work with." }] },
+          { title: "When and where", fields: [
+            { name: "starts_on", label: "Starts", type: "date", half: true, required: true },
+            { name: "ends_on", label: "Ends", type: "date", half: true, required: true },
+            { name: "hours_per_week", label: "Hours a week", type: "number", required: true, attrs: { min: "1", max: "40" }, placeholder: "12" },
+            { name: "area", label: "Area", type: "choice", required: true, value: "liwa", options: AREAS }] },
+          { title: "Places and stipend", fields: [
+            { name: "seats", label: "Places", type: "number", half: true, attrs: { min: "1", max: "50" }, placeholder: "1" },
+            { name: "stipend_aed", label: "Stipend per intern", type: "money", half: true },
+            { name: "min_age", label: "Minimum age (optional)", type: "number", attrs: { min: "13", max: "30" } }] },
+          { title: "Supervision and funding", fields: [
+            { name: "supervisor_name", label: "Supervisor's name", required: true, placeholder: "Who looks after the intern day to day" },
+            { name: "funding_requested", label: "Who should fund the stipend?", type: "choice", value: "committee", required: true,
+              options: [["committee", "Festival committee"], ["business", "Our business"], ["other", "Other"]] }] },
+        ],
+        preview: (v) => previewCard({ img: TRACK_PIC[v.track] || pic(1), tag: `(${words(v.track || "internship")} · ${words(v.area || "al dhafra")})`,
+          title: v.title_en || "Your internship's title", text: v.description_en || "What the intern will do appears here.",
+          facts: [["Dates", v.starts_on ? `${day(v.starts_on)} – ${day(v.ends_on)}` : "Not set"], ["Hours", v.hours_per_week ? `${v.hours_per_week} a week` : "—"],
+                  ["Places", v.seats ?? 1], ["Stipend", `${fmt(v.stipend_aed || 0)} AED`]] }),
+        tips: ["Be specific about what they'll learn.", "Name a real supervisor.", "Short, regular hours suit students."],
+        onSubmit: async (d) => { await Liwa.post(`${B}/internships`, d); flash("Draft created. Submit it for approval."); go("internships"); },
+      }));
   },
 
   async results(query = "") {
     const [stats, codes] = await Promise.all([Liwa.get(`${B}/stats${query}`), Liwa.get(`${B}/codes`)]);
-    return el("div", {}, el("h2", {}, "Results"),
-      form([["from", "From", "date"], ["to", "To", "date"]], "Apply", async (d) => render(await views.results("?" + new URLSearchParams(d).toString()))),
-      el("p", {}, `Followers: ${stats.followers_total} (gained in range: ${stats.followers_gained})`),
-      el("h3", {}, "Stamps per day"), table(stats.stamps_per_day), el("h3", {}, "Orders per day"), table(stats.orders_per_day),
-      el("h3", {}, "By creator code"), table(stats.by_creator_code), el("h3", {}, "Events"), table(stats.events),
-      el("h3", {}, "Creator codes"), table(codes, ["code", "student_name", "commission_percent", "visits", "confirmed_orders", "revenue_aed", "commission_aed"]));
+    const q = new URLSearchParams(query.replace(/^\?/, ""));
+    const sum = (rows, k) => (rows || []).reduce((t, r) => t + Number(r[k] || 0), 0);
+    const filter = form([["from", "From", "date"], ["to", "To", "date"]], "Apply", async (d) => render(await views.results("?" + new URLSearchParams(d).toString())));
+    if (q.get("from")) filter.elements.from.value = q.get("from");
+    if (q.get("to")) filter.elements.to.value = q.get("to");
+    const range = q.get("from") || q.get("to") ? `${q.get("from") || "the start"} to ${q.get("to") || "today"}` : "All of this edition";
+    // each section: a few figures first, its table one click away
+    const n = (v) => Number(v || 0);
+    const money = (v) => n(v).toLocaleString("en", { maximumFractionDigits: 2 });
+    const top = (rows, k) => (rows || []).reduce((best, r) => (!best || n(r[k]) > n(best[k]) ? r : best), null);
+    const dayName = (d) => d ? new Date(d + "T00:00:00").toLocaleDateString([], { day: "numeric", month: "short" }) : "—";
+    const section = (title, tone, figures, rows, cols) => {
+      const holder = el("div", { class: "rs-table", hidden: true });
+      const toggle = el("button", { type: "button", class: "ghost rs-toggle", "aria-expanded": "false", onclick: () => {
+        if (!holder.childNodes.length) holder.append(table(rows, cols));
+        holder.hidden = !holder.hidden;
+        toggle.setAttribute("aria-expanded", String(!holder.hidden));
+        toggle.textContent = holder.hidden ? "View table" : "Hide table";
+      } }, "View table");
+      return el("div", { class: "dz-sheet rs" + (tone ? " " + tone : "") },
+        el("div", { class: "rs-head" }, el("h3", {}, title), (rows || []).length ? toggle : null),
+        el("div", { class: "rs-figs" }, figures.map(([label, value, sub]) => el("div", { class: "rs-fig" },
+          el("span", {}, label), el("b", { class: String(value).length > 9 ? "long" : "" }, String(value)), sub ? el("small", {}, sub) : null))),
+        (rows || []).length ? holder : el("p", { class: "muted" }, "Nothing in these dates yet."));
+    };
+    const st = stats.stamps_per_day || [], od = stats.orders_per_day || [], bc = stats.by_creator_code || [], ev = stats.events || [];
+    const bestStamp = top(st, "stamps"), bestOrder = top(od, "orders"), topCode = top(bc, "revenue_aed");
+    const totalStamps = sum(st, "stamps"), totalOrders = sum(od, "orders");
+    return el("div", { class: "dz dz-pay" },
+      el("div", { class: "dz-top" }, el("div", {}, el("p", { class: "dz-kicker" }, range), el("h2", { class: "dz-title" }, "Results"))),
+      statRow([{ value: stats.followers_total, label: "Followers", accent: true }, { value: stats.followers_gained, label: "Gained in these dates" },
+               { value: totalStamps, label: "Stamps given" }, { value: totalOrders, label: "Orders" }]),
+      el("div", { class: "dz-sheet green" }, el("h3", {}, "Dates"), filter),
+      el("div", { class: "dz-split" },
+        section("Stamps per day", "", [["Stamps", totalStamps], ["A day on average", st.length ? (totalStamps / st.length).toFixed(1) : 0],
+          ["Busiest day", bestStamp ? dayName(bestStamp.day) : "—", bestStamp ? `${bestStamp.stamps} stamps` : null]], st, ["day", "stamps"]),
+        section("Orders per day", "", [["Orders", totalOrders], ["Confirmed", sum(od, "confirmed")],
+          ["Revenue (AED)", money(sum(od, "revenue_aed"))], ["Busiest day", bestOrder ? dayName(bestOrder.day) : "—", bestOrder ? `${bestOrder.orders} orders` : null]],
+          od, ["day", "orders", "confirmed", "revenue_aed"])),
+      section("Sales by creator code", "purple", [["Codes", bc.length], ["Orders through codes", sum(bc, "orders")],
+        ["Revenue (AED)", money(sum(bc, "revenue_aed"))], ["Top code", topCode && n(topCode.revenue_aed) ? topCode.code : "—"]], bc, ["code", "orders", "revenue_aed"]),
+      section("Your events", "", [["Events", ev.length], ["Bookings", sum(ev, "bookings")], ["Guests", sum(ev, "guests")], ["Checked in", sum(ev, "checked_in")]],
+        ev, ["title_en", "starts_at", "status", "bookings", "guests", "checked_in"]),
+      section("Creator codes", "purple", [["Codes", codes.length], ["Visits", sum(codes, "visits")], ["Confirmed orders", sum(codes, "confirmed_orders")],
+        ["Commission (AED)", money(sum(codes, "commission_aed"))]], codes,
+        ["code", "student_name", "commission_percent", "visits", "confirmed_orders", "revenue_aed", "commission_aed"]));
   },
 
   async earnings() {
     const page = await Liwa.get(`${B}/earnings?page_size=100`);
     const selected = new Set();
-    return el("div", {}, el("h2", {}, "Payments to creators (record only)"),
-      el("p", {}, `Owed ${page.totals_aed.owed} · Paid ${page.totals_aed.paid} AED`),
-      table(page.items, ["student_name", "type", "amount_aed", "status", "funding_source", "paid_at"], (r) =>
-        r.status === "owed" ? [el("input", { type: "checkbox", onchange: (e) => e.target.checked ? selected.add(r.id) : selected.delete(r.id) })] : []),
-      form([["note", "Note"]], "Mark selected as paid by us", async (d) => {
-        await Liwa.post(`${B}/earnings/mark-paid`, { ids: [...selected], funding_source: "business", ...d }); go("earnings"); }));
+    return el("div", { class: "dz dz-pay" },
+      el("div", { class: "dz-top" }, el("div", {}, el("p", { class: "dz-kicker" }, "Gig fees, commission and stipends you owe young creators"),
+        el("h2", { class: "dz-title" }, "Payments to creators"))),
+      statRow([{ value: fmt(page.totals_aed.owed), label: "Still owed (AED)", accent: true }, { value: fmt(page.totals_aed.paid), label: "Paid (AED)" },
+               { value: page.items.length, label: "Payments listed" }]),
+      el("div", { class: "dz-sheet purple" }, el("h3", {}, "Every payment"),
+        table(page.items, ["student_name", "type", "amount_aed", "status", "funding_source", "paid_at"], (r) =>
+          r.status === "owed" ? [el("input", { type: "checkbox", "aria-label": "Select", onchange: (e) => e.target.checked ? selected.add(r.id) : selected.delete(r.id) })] : [])),
+      el("div", { class: "dz-sheet green" }, el("h3", {}, "Mark as paid"),
+        el("p", { class: "muted" }, "Tick the owed payments you have settled above, add a note if you like, then mark them paid. This is a record only: no money moves here."),
+        form([["note", "Note"]], "Mark selected as paid by us", async (d) => {
+          await Liwa.post(`${B}/earnings/mark-paid`, { ids: [...selected], funding_source: "business", ...d }); go("earnings"); })));
   },
 
   messages: () => threadsView(),
