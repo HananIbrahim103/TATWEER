@@ -7,13 +7,14 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Fredoka:wght@600;700&family=Mrs+Saint+Delafield&family=Inter:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="/style.css?v=70">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Fredoka:wght@600;700&family=Mrs+Saint+Delafield&family=Inter:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="/style.css?v=93">
+  <link rel="stylesheet" href="/demo.css?v=4">
 </head>
-<body class="auth-page">
+<body class="auth-page demo-page">
   <div id="night" class="night" aria-hidden="true">
     <canvas class="night-scene"></canvas>
-    <div class="sky-mark"><!-- intro.js puts a copy of the header logo here and writes it in --></div>
+    <div class="sky-mark"><!-- intro.js draws LIWA here as a constellation --></div>
   </div>
   <div class="stage">
     <header class="bar">
@@ -44,17 +45,13 @@
       <a class="pill-cta" href="#login">Try the demo</a>
     </header>
 
-    <main class="hero">
-      <div class="hero-type">
-        <p class="lede">Local businesses and young creators working together, from date farms to the lanterns over Moreeb Dune.
-          <a href="#chapters">Explore <span aria-hidden="true">›</span></a></p>
-      </div>
-      <aside class="auth-card glass" id="login">
+    <main class="hero demo">
+      <aside class="auth-card" id="login">
         <div id="flash" class="flash"></div>
         <div id="auth"></div>
       </aside>
-      <div class="rail" aria-hidden="true"><span>Moreeb Dune</span><i></i><span>2026</span></div>
-      <a class="scroll-cue" href="#chapters" aria-label="See the chapters"><span></span></a>
+      <p class="demo-foot">Local businesses and young creators working together, from date farms to the lanterns over Moreeb Dune.
+        <a href="#chapters">Explore the festival <span aria-hidden="true">↓</span></a></p>
     </main>
 
     <section class="chapters" id="chapters">
@@ -151,8 +148,8 @@
     </section>
     <footer class="foot"><span>© Liwa 2026</span><span>Liwa · Al Dhafra · UAE</span></footer>
   </div>
-  <script src="/api.js?v=70"></script>
-  <script src="/index.js?v=70"></script>
-  <script src="/intro.js?v=70"></script>
+  <script src="/api.js?v=71"></script>
+  <script src="/index.js?v=72"></script>
+  <script src="/intro.js?v=74"></script>
 </body>
 </html>

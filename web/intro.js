@@ -1,8 +1,8 @@
 "use strict";
 
 // Intro: a painted take on a night photo of the Moreeb Dune festival. The camera pushes in and tilts up to the stars,
-// the LIWA logo is drawn in red one stroke and letter at a time, then the night slides down off the screen while the
-// logo glides into its place in the page's top-left corner.
+// LIWA lights up there as a constellation, then the night slides down off the screen while the constellation glides
+// into its place in the page's top-left corner and becomes the logo.
 (() => {
   const root = document.getElementById("night");
   const arrive = () => document.body.classList.add("arrived");
@@ -15,7 +15,7 @@
   const brand = document.querySelector(".bar .brand .liwa-logo");
 
   // Timeline, in seconds.
-  const ZOOM = [0.1, 2.1], TILT = [1.5, 3.5], LOGO = 3.0, SLIDE = 7.4, SLIDE_LEN = 1.5, END = SLIDE + SLIDE_LEN;
+  const ZOOM = [0.1, 2.1], TILT = [1.5, 3.5], LOGO = 3.2, SLIDE = 7.6, SLIDE_LEN = 1.5, END = SLIDE + SLIDE_LEN;
   const ZOOM_TO = 1.35, FOCUS_Y = 0.36;
 
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -191,42 +191,65 @@
     ctx.globalAlpha = 1;
   }
 
-  // ---------- the LIWA logo, written in one piece at a time ----------
-  // The sky gets a copy of the header logo. Its frame and letters are stroked paths (pathLength 1), so each one is
-  // drawn in by animating its dash; the digits pop in one by one and MOREEB DUNE is wiped in from the left.
-  // The animations are created paused and driven from the intro clock, so they stay in step with the picture.
+  // ---------- LIWA as a constellation ----------
+  // Stars sit on the corners and bends of the header logo's letters (same coordinates as its SVG), so when the
+  // constellation flies to the corner it lands exactly on the logo, which fades in underneath it. Each letter lights
+  // up star by star, its lines drawn in between; then the stars keep twinkling. The animations are created paused and
+  // driven from the intro clock, so they stay in step with the picture.
+  const LETTERS = [
+    [[123, 335], [123, 383], [123, 430], [151, 430], [178, 430]],                         // L
+    [[217, 332], [217, 381], [217, 430]],                                                   // I
+    [[257, 334], [276, 424], [310, 342], [342, 424], [360, 334]],                         // W
+    [[381, 427], [396, 374], [412, 330], [427, 378], [443, 422], [459, 468]],             // A
+    [[389, 397], [437, 397]],                                                               // A's crossbar
+  ];
   let logo = null, anims = [], sliding = false;
   function makeLogo() {
-    logo = brand.cloneNode(true);
-    logo.classList.add("sky-logo");
-    const m = logo.querySelector("mask");
-    if (m) { m.id = "lg-frame-mask-sky"; logo.querySelector("[mask]").setAttribute("mask", "url(#lg-frame-mask-sky)"); }
-    slot.append(logo);
+    const NS = "http://www.w3.org/2000/svg", mk = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+    logo = mk("svg", { viewBox: brand.getAttribute("viewBox"), "aria-hidden": "true" });
+    logo.classList.add("sky-logo", "constellation");
+    const defs = mk("defs", {}), grad = mk("radialGradient", { id: "cs-glow" });
+    grad.append(mk("stop", { offset: "0", "stop-color": "#fff", "stop-opacity": "1" }), mk("stop", { offset: ".35", "stop-color": "#dfe9ff", "stop-opacity": ".45" }),
+                mk("stop", { offset: "1", "stop-color": "#dfe9ff", "stop-opacity": "0" }));
+    defs.append(grad); logo.append(defs);
+    const lines = mk("g", {}), stars = mk("g", {});
+    logo.append(lines, stars);
     const ease = "cubic-bezier(.65,0,.35,1)";
-    const steps = [];
-    steps.push([logo.querySelector(".lg-frame"), 0, 0.9]);
-    const letters = logo.querySelectorAll(".lg-letter");          // L, I, W, A, A's crossbar
-    [[0.85, 0.45], [1.25, 0.3], [1.5, 0.6], [2.0, 0.45], [2.4, 0.2]].forEach(([at, len], i) => steps.push([letters[i], at, len]));
-    for (const [node, at, len] of steps) {
-      anims.push(node.animate([{ strokeDashoffset: 1, opacity: 0 }, { strokeDashoffset: 0.99, opacity: 1, offset: 0.02 }, { strokeDashoffset: 0, opacity: 1 }],
-                              { duration: len * 1000, delay: at * 1000, easing: ease, fill: "both" }));
-    }
-    logo.querySelectorAll(".lg-digit").forEach((d, i) => {
-      anims.push(d.animate([{ opacity: 0, transform: "translateY(14px) scale(.6)" }, { opacity: 1, transform: "none" }],
-                           { duration: 380, delay: (2.65 + i * 0.16) * 1000, easing: "cubic-bezier(.34,1.56,.64,1)", fill: "both" }));
+    let at = 0;
+    LETTERS.forEach((pts, li) => {
+      at = li === 4 ? at - 0.35 : li * 0.55;                 // one letter after another; the crossbar joins the A
+      pts.forEach(([x, y], i) => {
+        const big = i === 0 || i === pts.length - 1, when = at + i * 0.13;
+        const g = mk("g", { class: "cs-star" });
+        const halo = mk("circle", { cx: x, cy: y, r: big ? 13 : 9, fill: "url(#cs-glow)" });
+        g.append(halo, mk("circle", { cx: x, cy: y, r: big ? 3.4 : 2.6, fill: "#fff" }));
+        if (big) g.append(mk("path", { d: `M ${x} ${y - 11} L ${x + 1.4} ${y - 1.4} L ${x + 11} ${y} L ${x + 1.4} ${y + 1.4} L ${x} ${y + 11} L ${x - 1.4} ${y + 1.4} L ${x - 11} ${y} L ${x - 1.4} ${y - 1.4} Z`, fill: "#fff" }));
+        stars.append(g);
+        g.style.transformBox = "fill-box"; g.style.transformOrigin = "50% 50%";
+        anims.push(g.animate([{ opacity: 0, transform: "scale(0)" }, { opacity: 1, transform: "scale(1.7)", offset: 0.45 }, { opacity: 1, transform: "scale(1)" }],
+                             { duration: 520, delay: when * 1000, easing: "ease-out", fill: "both" }));
+        anims.push(halo.animate([{ opacity: 1 }, { opacity: 0.35 }, { opacity: 1 }],
+                                { duration: 1300 + ((x * 7 + y * 3) % 900), delay: (when + 0.6) * 1000, iterations: Infinity, easing: "ease-in-out" }));
+        if (i < pts.length - 1) {
+          const [x2, y2] = pts[i + 1];
+          const ln = mk("line", { x1: x, y1: y, x2, y2, pathLength: 1, class: "cs-line" });
+          lines.append(ln);
+          anims.push(ln.animate([{ strokeDashoffset: 1, opacity: 0 }, { strokeDashoffset: 0.99, opacity: 1, offset: 0.02 }, { strokeDashoffset: 0, opacity: 1 }],
+                                { duration: 300, delay: (when + 0.1) * 1000, easing: ease, fill: "both" }));
+        }
+      });
+      at += pts.length * 0.13;
     });
-    anims.push(logo.querySelector(".lg-sub").animate([{ clipPath: "inset(-20% 100% -20% 0)" }, { clipPath: "inset(-20% 0 -20% 0)" }],
-                                                      { duration: 600, delay: 3.35 * 1000, easing: ease, fill: "both" }));
+    slot.append(logo);
     for (const a of anims) { a.pause(); a.currentTime = 0; }
-    for (const d of logo.querySelectorAll(".lg-digit")) d.style.transformBox = "fill-box", d.style.transformOrigin = "50% 100%";
   }
   function drawLogo(t) {
-    const ms = Math.max(0, t - LOGO) * 1000;
     logo.style.visibility = t < LOGO ? "hidden" : "visible";
+    const ms = Math.max(0, t - LOGO) * 1000;
     for (const a of anims) a.currentTime = ms;
   }
 
-  // ---------- the slide: the night drops away and the logo settles into the page's corner ----------
+  // ---------- the slide: the night drops away and the constellation settles onto the logo in the page's corner ----------
   function slide(t) {
     if (sliding || t < SLIDE) return;
     sliding = true;
@@ -234,13 +257,18 @@
     const from = logo.getBoundingClientRect(), to = brand.getBoundingClientRect();
     const k = to.width / from.width;
     logo.style.transformOrigin = "0 0";
-    logo.style.transition = `transform ${SLIDE_LEN}s cubic-bezier(.65,0,.35,1), filter ${SLIDE_LEN}s ease`;
+    logo.style.transition = `transform ${SLIDE_LEN}s cubic-bezier(.65,0,.35,1)`;
     logo.style.transform = `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${k})`;
-    logo.classList.add("landed");
     root.classList.add("sliding");
     scene.style.transition = `transform ${SLIDE_LEN}s cubic-bezier(.65,0,.35,1)`;
     scene.style.transform = "translateY(100%)";
     arrive();
+    // as it arrives, the stars hand over to the real logo underneath them
+    setTimeout(() => {
+      brand.closest(".brand").style.visibility = "visible";
+      brand.animate([{ opacity: 0 }, { opacity: 1 }], { duration: SLIDE_LEN * 450, easing: "ease-out" });
+      logo.animate([{ opacity: 1 }, { opacity: 0 }], { duration: SLIDE_LEN * 450, easing: "ease-in", fill: "forwards" });
+    }, SLIDE_LEN * 600);
   }
 
   function build() {

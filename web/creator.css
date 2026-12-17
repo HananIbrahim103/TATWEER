@@ -1,7 +1,7 @@
 /* Young creators portal: the starry desert night of the intro and login page.
    Builds on style.css (.portal); everything here is scoped to .youth or y- classes. */
 .youth { --bg: #f6f1e6; --ink: #15120f; --muted: rgba(20,17,14,.62); --line: rgba(20,17,14,.14); --surface: #fffdf8; --card: #fffdf8;
-  --soft: rgba(20,17,14,.05); --gold: #e8262a; --accent: #e8262a; --accent-deep: #e8262a; --ok: #1f6b3e; --danger: #b3191d; --shadow: none;
+  --soft: rgba(20,17,14,.05); --gold: var(--t-main); --accent: var(--t-main); --accent-deep: var(--t-main); --ok: #1f6b3e; --danger: #b3191d; --shadow: none;
   --display: "Anton", "Arial Narrow", Impact, sans-serif; --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --script: "Mrs Saint Delafield", "Brush Script MT", "Segoe Script", cursive; color-scheme: light; font-family: var(--body); }
 .youth.portal { background: var(--bg); color: var(--ink); padding-bottom: 0; display: flex; flex-direction: column; }
@@ -13,7 +13,7 @@
 /* the sky */
 .y-night { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
 .y-night canvas { width: 100%; height: 100%; display: block; }
-.y-night i { position: absolute; width: 2px; height: 2px; border-radius: 50%; background: #fff; box-shadow: 0 0 6px 1px rgba(232,38,42,.7); animation: y-twinkle 4s ease-in-out infinite alternate; }
+.y-night i { position: absolute; width: 2px; height: 2px; border-radius: 50%; background: #fff; box-shadow: 0 0 6px 1px rgb(var(--t-rgb) / .7); animation: y-twinkle 4s ease-in-out infinite alternate; }
 @keyframes y-twinkle { from { opacity: .1; } to { opacity: .9; } }
 
 /* page frame */
@@ -34,7 +34,7 @@
 .portal.youth main .panel { margin: 0; }
 .portal.youth main .panel-head h2 { font-size: 1.15rem; }
 .portal.youth main .panel-head h2::before { display: none; }
-.portal.youth #banner .card { background: #fff4f2; border-color: rgba(232,38,42,.35); margin: 0 0 1.2rem; }
+.portal.youth #banner .card { background: var(--t-wash); border-color: rgb(var(--t-rgb) / .35); margin: 0 0 1.2rem; }
 .youth main .y-row h2 { margin: 0; font-size: 1.15rem; }
 .portal.youth main .panel > div > h3 { margin-top: 1rem; }
 .youth main .panel > .y-item h3, .youth main .y-row h3 { margin-top: 0 !important; }
@@ -64,14 +64,14 @@
 .y-clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.55; }
 .y-medals { display: grid; grid-template-columns: repeat(4, 1fr); gap: .4rem; }
 .y-medal { display: grid; justify-items: center; align-content: start; gap: .35rem; text-align: center; font-size: .72rem; line-height: 1.25; color: var(--muted); }
-.y-medal i { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; color: var(--gold); background: rgba(232,38,42,.12); border: 1.5px solid rgba(232,38,42,.55); }
+.y-medal i { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; color: var(--gold); background: rgb(var(--t-rgb) / .12); border: 1.5px solid rgb(var(--t-rgb) / .55); }
 .y-medal svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .portal.youth .y-pcard a.y-cta { display: block; justify-self: stretch; text-align: center; margin-top: 1.4rem; }
 .y-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-bottom: .9rem; } .y-head h2 { margin: 0; font-size: 1.15rem; }
 .y-date { width: 54px; flex: none; text-align: center; border-radius: 12px; padding: .45rem 0; background: var(--soft); border: 1px solid var(--line); line-height: 1.15; }
 .y-date strong { display: block; font-size: 1.25rem; } .y-date span { font-size: .72rem; color: var(--gold); font-weight: 600; }
 .y-list .y-item { flex-wrap: nowrap; } .y-list .y-grow { flex-basis: 0; } .youth main .y-list p { margin: 0; font-size: .86rem; } .y-list button { flex: none; }
-.portal.youth main .y-next-up { border-color: rgba(232,38,42,.4); }
+.portal.youth main .y-next-up { border-color: rgb(var(--t-rgb) / .4); }
 
 /* layout bits */
 .y-row { display: flex; align-items: center; gap: .9rem; flex-wrap: wrap; }
@@ -102,7 +102,7 @@
 .portal.youth input, .portal.youth select, .portal.youth textarea { background: #fffdf8; border-color: rgba(20,17,14,.18); color: var(--ink); }
 .portal.youth ::placeholder { color: rgba(20,17,14,.4); }
 .portal.youth input:hover, .portal.youth select:hover, .portal.youth textarea:hover { border-color: rgba(20,17,14,.35); }
-.portal.youth input:focus, .portal.youth select:focus, .portal.youth textarea:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(232,38,42,.18); }
+.portal.youth input:focus, .portal.youth select:focus, .portal.youth textarea:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgb(var(--t-rgb) / .18); }
 .portal.youth input[type=checkbox] { accent-color: var(--accent); }
 .portal.youth .flash { background: #eaf4ec; color: var(--ok); border-color: rgba(169,226,190,.3); }
 .portal.youth .flash.error { background: #fdeceb; color: #a3171b; border-color: rgba(255,157,152,.35); }
@@ -111,7 +111,7 @@
 .y-tags, .y-chips { display: flex; flex-wrap: wrap; gap: .4rem; }
 .y-tag { display: inline-block; padding: .25rem .7rem; border-radius: 999px; font-size: .75rem; font-weight: 600; background: rgba(20,17,14,.09); color: rgba(20,17,14,.7); white-space: nowrap; }
 .y-tag.good { background: rgba(120,210,155,.15); color: #1f6b3e; }
-.y-tag.wait { background: rgba(232,38,42,.15); color: var(--gold); }
+.y-tag.wait { background: rgb(var(--t-rgb) / .15); color: var(--gold); }
 .y-tag.hot { background: var(--accent-deep); color: #fff; }
 .y-tag.dim { background: var(--soft); color: var(--muted); }
 .y-chip { position: relative; cursor: pointer; }
@@ -231,7 +231,7 @@
 .y-foot .y-link:last-child { margin-inline-start: auto; }
 .y-soon { color: var(--gold); font-weight: 600; }
 .y-quote { padding: .6rem .9rem; border-radius: 12px; background: var(--soft); }
-.y-code { margin: 1rem 0; padding: 1rem 1.2rem; border-radius: 14px; background: var(--soft); border: 1.5px dashed rgba(232,38,42,.4); overflow-wrap: anywhere; }
+.y-code { margin: 1rem 0; padding: 1rem 1.2rem; border-radius: 14px; background: var(--soft); border: 1.5px dashed rgb(var(--t-rgb) / .4); overflow-wrap: anywhere; }
 .y-code code { display: block; font-size: clamp(1.1rem, 3vw, 1.5rem); font-weight: 700; letter-spacing: .03em; color: var(--gold); }
 .y-code small { color: var(--muted); }
 .y-stars { color: var(--gold); letter-spacing: .08em; } .y-stars i { color: rgba(20,17,14,.22); font-style: normal; }
@@ -245,7 +245,7 @@
 .y-badge { display: grid; justify-items: center; align-content: start; gap: .3rem; padding: 1rem .6rem; border-radius: 16px; text-align: center; border: 1.5px dashed rgba(20,17,14,.18); color: var(--muted); }
 .y-badge svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; opacity: .6; }
 .y-badge strong { font-size: .84rem; } .y-badge small { font-size: .74rem; }
-.y-badge.got { border: 1.5px solid rgba(232,38,42,.5); background: rgba(232,38,42,.1); color: var(--gold); }
+.y-badge.got { border: 1.5px solid rgb(var(--t-rgb) / .5); background: rgb(var(--t-rgb) / .1); color: var(--gold); }
 .y-badge.got svg { opacity: 1; } .y-badge.got strong { color: var(--ink); }
 
 /* forms and dialogs */
@@ -315,11 +315,11 @@
 .y-stat strong, .y-fact strong, .y-hours strong, .y-pay strong { font-family: var(--display); font-weight: 400; letter-spacing: .01em; }
 .y-stat strong { font-size: 2.2rem; } .y-hours strong { font-size: 3rem; }
 .y-meter { background: rgba(20,17,14,.08); } .y-meter i { background: var(--accent); }
-.y-medal i { background: rgba(232,38,42,.06); border-color: rgba(232,38,42,.45); }
-.y-badge.got { background: rgba(232,38,42,.05); }
+.y-medal i { background: rgb(var(--t-rgb) / .06); border-color: rgb(var(--t-rgb) / .45); }
+.y-badge.got { background: rgb(var(--t-rgb) / .05); }
 .y-steps .done i, .y-track .done i { background: #e1f0e4; color: #1f6b3e; }
 .y-tag { background: rgba(20,17,14,.06); color: rgba(20,17,14,.72); border-radius: 2px; letter-spacing: .02em; }
-.y-tag.good { background: #e1f0e4; color: #1f6b3e; } .y-tag.wait { background: rgba(232,38,42,.08); color: #b3191d; }
+.y-tag.good { background: #e1f0e4; color: #1f6b3e; } .y-tag.wait { background: rgb(var(--t-rgb) / .08); color: #b3191d; }
 .y-tag.hot { background: var(--accent); color: #fff; }
 .y-chip span { border-radius: 2px; } .y-chip input:checked + span { background: var(--ink); border-color: var(--ink); }
 .y-code { border-radius: 2px; background: #fff; }
@@ -340,7 +340,7 @@
 .youth a.y-cta:hover { background: var(--ink); }
 .youth .y-a { color: var(--accent); }
 .portal.youth input, .portal.youth select, .portal.youth textarea { background: #fffdf8; border-color: var(--line); color: var(--ink); }
-.portal.youth input:focus, .portal.youth select:focus, .portal.youth textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(232,38,42,.12); }
+.portal.youth input:focus, .portal.youth select:focus, .portal.youth textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(var(--t-rgb) / .12); }
 
 /* the bottom menu stays where she put it; paper keys, and the active one is a full red rectangle */
 .portal.youth .dock { background: #fffdf8; border-radius: 4px; box-shadow: 0 0 0 1px var(--line), 0 18px 40px -18px rgba(20,17,14,.35); }
@@ -394,8 +394,8 @@
     font-size: .68rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; border-radius: 0; }
   [dir=rtl] .portal.youth .nav-item { letter-spacing: 0; font-size: .85rem; }
   .portal.youth .nav-item svg { width: 17px; height: 17px; }
-  .portal.youth .nav-item.active { box-shadow: inset 4px 0 0 #9e1418; }
-  [dir=rtl] .portal.youth .nav-item.active { box-shadow: inset -4px 0 0 #9e1418; }
+  .portal.youth .nav-item.active { box-shadow: inset 4px 0 0 var(--t-deep); }
+  [dir=rtl] .portal.youth .nav-item.active { box-shadow: inset -4px 0 0 var(--t-deep); }
   .portal.youth .page { margin-inline-start: var(--rail-w); }
   .portal.youth .page { max-width: none; width: auto; margin-inline-end: 0; padding-inline: clamp(1.4rem, 3vw, 3rem); }
 }
@@ -419,7 +419,7 @@
 @media (min-width: 801px) {
   .youth .dock-items { min-height: 100%; }
   .portal.youth .nav-item.logout { margin: auto .8rem 0; width: calc(100% - 1.6rem); flex: none; border: 1px dashed rgba(20,17,14,.3); background: transparent; box-shadow: none; }
-  .portal.youth .nav-item.logout:hover { color: var(--red, #e8262a); border-color: currentColor; }
+  .portal.youth .nav-item.logout:hover { color: var(--red, var(--t-main)); border-color: currentColor; }
 }
 @media (max-width: 800px) { .portal.youth .nav-item.logout { display: none; } }
 
@@ -431,7 +431,7 @@
 .youth .dock-items { flex-direction: row; justify-content: center; align-items: stretch; width: max-content; min-width: 100%; min-height: 0; height: 100%; gap: 0; margin: 0 auto; }
 .portal.youth .nav-item { flex: none; flex-direction: column; justify-content: center; width: auto; min-width: 120px; height: 100%; padding: 0 1rem; gap: .4rem;
   font-size: .62rem; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; border-radius: 0; }
-.portal.youth .nav-item.active, [dir=rtl] .portal.youth .nav-item.active { box-shadow: inset 0 3px 0 #9e1418; }
+.portal.youth .nav-item.active, [dir=rtl] .portal.youth .nav-item.active { box-shadow: inset 0 3px 0 var(--t-deep); }
 .portal.youth .nav-item.logout { display: flex; min-width: 96px; width: auto; height: auto; margin: 10px 0 10px 1.2rem; border: 1px dashed rgba(20,17,14,.3); }
 .portal.youth .page { margin-inline-start: auto; }
 .portal.youth .page { max-width: 1440px; margin-inline: auto; }

@@ -6,51 +6,102 @@ const link = (text, onclick) => el("a", { href: "#", onclick: (e) => { e.prevent
 
 // One-click demo logins (the seeded, fictional accounts from the README; every password is demo1234).
 const DEMO_PASSWORD = "demo1234";
-const DEMO = [
-  ["Main roles", [
-    ["Organiser", "Festival committee: approvals, payments, dashboard", "organiser@liwa.test"],
-    ["Farm", "Nakheel Al Waha Farm: products, stall QR, gigs, events", "farm@liwa.test"],
-    ["Student", "Adult creator: collaborations, earnings, certificate", "student@liwa.test"],
-  ]],
-  ["Other scenarios", [
-    ["Student under 18", "Guardian consent approved; minor safety rules apply", "minor@liwa.test"],
-    ["Craft workshop", "Bait Al Sadu: weaving workshops and crafts", "biz02@liwa.test"],
-  ]],
-  ["Waiting for approval", [
-    ["Pending business", "Signed up, waiting for the organiser", "pending-biz1@liwa.test"],
-    ["Pending student", "Adult, ready for the organiser to approve", "stu14@liwa.test"],
-    ["Minor, consent pending", "Can't be approved until a guardian agrees", "stu08@liwa.test"],
-  ]],
+// Each portal has its own colour (themes.css); the demo cards use the same ones.
+const COLOUR = { organiser: "#ffa805", business: "#0f8d7f", student: "#3286dc" };
+const ROLES = [
+  { key: "organiser", role: "organiser", title: "Organiser", who: "Festival committee", desc: "Approvals, payments and the festival dashboard",
+    email: "organiser@liwa.test", hand: true },
+  { key: "farm", role: "business", title: "Farm", who: "Nakheel Al Waha Farm", desc: "Products, a stall QR code, gigs and events",
+    email: "farm@liwa.test", hand: true },
+  { key: "student", role: "student", title: "Student", who: "Young creator", desc: "Collaborations, earnings and a certificate",
+    email: "student@liwa.test" },
+];
+const MORE = [
+  ["Student under 18", "Guardian consent approved; minor safety rules apply", "minor@liwa.test"],
+  ["Craft workshop", "Bait Al Sadu: weaving workshops and crafts", "biz02@liwa.test"],
+  ["Pending business", "Signed up, waiting for the organiser", "pending-biz1@liwa.test"],
+  ["Pending student", "Adult, ready for the organiser to approve", "stu14@liwa.test"],
+  ["Minor, consent pending", "Can't be approved until a guardian agrees", "stu08@liwa.test"],
 ];
 
-function demoLogins() {
-  const box = el("div", { class: "demo-logins" });
-  let n = 0;
-  for (const [group, items] of DEMO) {
-    box.append(el("p", { class: "demo-group" }, el("span", {}, group), el("i", {})),
-      el("div", { class: "demo-grid" }, items.map(([title, desc, email]) =>
-        button("", async () => go(await Liwa.login(email, DEMO_PASSWORD)), "demo-btn"))));
-    const btns = box.lastChild.children;
-    items.forEach(([title, desc, email], i) => {
-      btns[i].append(el("b", {}, String(++n).padStart(2, "0")), el("strong", {}, title), el("span", {}, desc),
-                     el("em", { "aria-hidden": "true" }, "→"));
-      btns[i].title = email;
-    });
+// The chosen card's colour grows from its tile to fill the screen; the portal then opens in that colour
+// (enter.js lifts the same colour away there). The login runs while the colour grows.
+let entering = false;
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+function grow(fromEl, colour) {
+  const r = fromEl.getBoundingClientRect(), W = innerWidth, H = innerHeight;
+  const radius = parseFloat(getComputedStyle(fromEl).borderTopLeftRadius) || 0;
+  const cover = el("div", { class: "who-cover", "aria-hidden": "true" });
+  cover.style.background = colour;
+  document.body.append(cover);
+  const from = `inset(${r.top}px ${W - r.right}px ${H - r.bottom}px ${r.left}px round ${radius}px)`;
+  const anim = cover.animate([{ clipPath: from }, { clipPath: "inset(0px 0px 0px 0px round 0px)" }],
+                             { duration: calm() ? 1 : 720, easing: "cubic-bezier(.76,0,.24,1)", fill: "forwards" });
+  return { done: anim.finished, undo: () => { anim.reverse(); anim.finished.then(() => cover.remove()); } };
+}
+async function enter(email, fromEl, colour) {
+  if (entering) return;
+  entering = true;
+  document.body.classList.add("leaving");
+  fromEl.closest(".who, .more-chip")?.classList.add("chosen");
+  let g = colour ? grow(fromEl, colour) : null;
+  try {
+    const user = await Liwa.login(email, DEMO_PASSWORD);
+    const c = COLOUR[user.role] || colour;
+    if (!g) g = grow(fromEl, c);
+    await g.done;
+    try { sessionStorage.setItem("liwa-enter", c); } catch (e) { /* storage blocked: the portal just opens plainly */ }
+    go(user);
+  } catch (e) {
+    g?.undo();
+    entering = false;
+    document.body.classList.remove("leaving");
+    document.querySelectorAll(".chosen").forEach((n) => n.classList.remove("chosen"));
+    flash(e.message || "Could not log in to the demo account.", true);
   }
-  return box;
+}
+
+function roleCard(r) {
+  const tile = el("span", { class: "who-tile" });
+  const card = el("button", { type: "button", class: `who who-${r.key}`, title: r.email,
+                              "aria-label": `Enter the demo as the ${r.title.toLowerCase()}: ${r.who}` },
+    el("span", { class: "who-art" },
+      tile,
+      el("img", { class: "who-body", src: `/img/demo/${r.key}.webp`, alt: "", draggable: "false" }),
+      r.hand ? el("img", { class: "who-hand", src: `/img/demo/${r.key}-hand.webp`, alt: "", draggable: "false" }) : null,
+      el("span", { class: "who-fx" }, el("i", {}), el("i", {}), el("i", {}))),
+    el("span", { class: "who-label" },
+      el("strong", {}, r.title),
+      el("span", {}, el("b", {}, r.who), " · ", r.desc)));
+  card.addEventListener("click", () => enter(r.email, tile, COLOUR[r.role]));
+  return card;
+}
+
+function demoLogins() {
+  const more = el("div", { class: "more-chips" }, MORE.map(([title, desc, email]) => {
+    const chip = el("button", { type: "button", class: "more-chip", title: `${desc} (${email})` }, title);
+    chip.addEventListener("click", () => enter(email, chip, null));
+    return chip;
+  }));
+  return el("div", { class: "demo-logins" },
+    el("div", { class: "who-row" }, ROLES.map(roleCard)),
+    el("div", { class: "more" }, el("p", { class: "more-label" }, "More scenarios"), more));
 }
 
 // The card is demo-first for now: no email/password form, just one click into each seeded scenario.
 function loginView() {
+  document.getElementById("login").classList.add("is-demo");
   show("auth",
-    el("p", { class: "demo-eyebrow" }, "Liwa 2026 demo"),
-    el("h2", { class: "demo-title" }, "Try the demo"),
-    el("p", { class: "demo-lede" }, "Pick a seeded account and step straight in. One click, no password."),
+    el("div", { class: "demo-head" },
+      el("p", { class: "demo-eyebrow" }, "Liwa 2026 · the demo"),
+      el("h2", { class: "demo-title" }, "Who are you at the festival?"),
+      el("p", { class: "demo-lede" }, "Pick a card and step straight in. One click, no password.")),
     demoLogins(),
     el("p", { class: "switch" }, "New here? ", link("Create an account", chooseView)));
 }
 
 function chooseView() {
+  document.getElementById("login").classList.remove("is-demo");
   const option = (title, desc, onclick) =>
     el("button", { type: "button", class: "role-option", onclick }, el("strong", {}, title), el("span", {}, desc));
   show("auth",
@@ -63,6 +114,7 @@ function chooseView() {
 }
 
 function signupShell(title, f) {
+  document.getElementById("login").classList.remove("is-demo");
   show("auth",
     el("p", { class: "back" }, link("← Back", chooseView)),
     el("h2", {}, title),
@@ -93,6 +145,16 @@ function studentView() {
 }
 
 loginView();
+// "/#login" (where logging out lands) opens the page at the top: the demo is the first screen, under the bar.
+if (location.hash === "#login") addEventListener("load", () => scrollTo(0, 0));
+// Coming back with the browser's Back button after picking a card: undo the colour that grew over the page.
+addEventListener("pageshow", (e) => {
+  if (!e.persisted) return;
+  document.querySelectorAll(".who-cover").forEach((n) => n.remove());
+  document.querySelectorAll(".chosen").forEach((n) => n.classList.remove("chosen"));
+  document.body.classList.remove("leaving");
+  entering = false;
+});
 
 // Chapters: the pillars rise in as they scroll into view. (Kept here, not inline in the page:
 // the site's Content-Security-Policy blocks inline scripts.)
