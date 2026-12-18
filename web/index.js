@@ -7,7 +7,8 @@ const link = (text, onclick) => el("a", { href: "#", onclick: (e) => { e.prevent
 // One-click demo logins (the seeded, fictional accounts from the README; every password is demo1234).
 const DEMO_PASSWORD = "demo1234";
 // Each portal has its own colour (themes.css); the demo cards use the same ones.
-const COLOUR = { organiser: "#ffa805", business: "#0f8d7f", student: "#3286dc" };
+// The student card opens into a dark room (the board lights up from it on arrival): see board.js.
+const COLOUR = { organiser: "#ffa805", business: "#0f8d7f", student: "#060403" };
 const ROLES = [
   { key: "organiser", role: "organiser", title: "Organiser", who: "Festival committee", desc: "Approvals, payments and the festival dashboard",
     email: "organiser@liwa.test", hand: true },
