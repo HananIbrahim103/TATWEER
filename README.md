@@ -141,8 +141,8 @@ This is the full loop: **organiser approves → business posts a gig → student
 
 **By hand in the browser** (on freshly seeded data; use a private window per account, or log out between steps):
 
-1. **Organiser approves a student.** Log in as `organiser@liwa.test` and open **Approvals**. Approve `stu14@liwa.test` (Fatima). Then try `stu08@liwa.test`: it's refused with *"guardian consent required"*.
-   - Before you start, note these on the **Dashboard** tab (overview section): *active students* and *youth earnings*.
+1. **Organiser approves a student.** Log in as `organiser@liwa.test` and open **Approvals**, then the **Students** deck. Swipe right on (or press Approve for) `stu14@liwa.test` (Fatima). Swipe up to leave a card for later, left to reject it. Then try `stu08@liwa.test`: it's refused with *"guardian consent required"*.
+   - Before you start, note these on the **Dashboard** tab under **Data tables** (overview section): *active students* and *youth earnings*.
 2. **Business posts a gig.** Log in as `farm@liwa.test` and open **Gigs**.
    - Create a gig with skills `video`, fee 400 and commission 10, then click **Open**.
 3. **Student applies.** Log in as `stu14@liwa.test` and open the **Gig board**. Filter on `video` and click **Apply**.
@@ -161,7 +161,7 @@ This is the full loop: **organiser approves → business posts a gig → student
    - As the farm, open **Orders** and click **Confirm**. A commission earning is created.
 8. **Earnings marked paid.** As the organiser, open **Payments**, filter `owed`, select the student's earnings and mark them paid (funding source `committee`). The audit log records it.
    - A business can also mark its own earnings paid from its **Payments** tab.
-9. **Dashboard updates.** Back on the **Dashboard** tab, *active students* has gone up by 1, and youth earnings paid have gone up by the fee plus the commission.
+9. **Dashboard updates.** Back on the **Dashboard** tab, under **Data tables**, *active students* has gone up by 1, and youth earnings paid have gone up by the fee plus the commission.
 
 > **Dashboard note.** The dashboard always shows the **current** festival edition, and in the seed data that edition is happening now (its dates span today). Metrics defined as "after the festival ended" (return visits, post-festival orders and the return rate built from them) are therefore zero until it ends. The visitor loop funnel (stamps → follows → orders) is populated for the current edition.
 
