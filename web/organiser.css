@@ -1,11 +1,11 @@
-/* The organiser portal in the look of the demo page: a bright yellow sheet, chunky rounded white cards with a
+/* The organiser portal in the look of the demo page: a bright yellow bar over a pastel yellow sheet, chunky rounded white cards with a
    solid shadow under them, big friendly lettering and the same characters. Loaded last, only by organiser.html.
    Most of it is done by changing the tokens console.css reads; the rest is the dashboard and the approval decks. */
 
 body.portal.biz.org {
-  --og-ink: #1c1305; --og-drop: rgb(138 74 0 / .38);
+  --og-ink: #1c1305; --og-drop: rgb(176 118 20 / .3);
   --og-red: #c90e14; --og-green: #0f8d7f; --og-blue: #3286dc; --og-purple: #7a4fd0;
-  --cx-bg: #ffa805; --cx-surface: #fff6e0; --cx-card: #fff;
+  --og-bar: #ffa805; --cx-bg: #fff1c2; --cx-surface: #fff6e0; --cx-card: #fff;
   --cx-ink: var(--og-ink); --cx-ink2: #3d2d10; --cx-muted: #6b5838; --cx-faint: #7d6a49;
   --cx-line: #f0dcb0; --cx-line2: #f6e8c8; --cx-hover: #fff6e0;
   --cx-sig: #ffa805; --cx-sig-on: var(--og-ink); --cx-sig-text: #8a5200; --cx-sig-soft: #fff0c4;
@@ -18,12 +18,12 @@ body.portal.biz.org {
 }
 /* the demo page's soft light from above and dot grain, instead of the grid */
 body.portal.biz.org::before { background-size: auto, 22px 22px; -webkit-mask-image: none; mask-image: none;
-  background-image: radial-gradient(70% 55% at 50% 0%, rgb(255 255 255 / .34), transparent 70%), radial-gradient(rgb(150 80 0 / .2) 1px, transparent 1.4px); }
+  background-image: radial-gradient(70% 55% at 50% 0%, rgb(255 255 255 / .5), transparent 70%), radial-gradient(rgb(150 90 0 / .12) 1px, transparent 1.4px); }
 body.portal.biz.org .glow { display: none; }
 body.portal.biz.org :focus-visible { outline: 3px solid var(--og-ink); outline-offset: 3px; }
 
 /* ---------- bar, menu, headings ---------- */
-body.portal.biz.org .topbar { background: var(--cx-bg); border: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+body.portal.biz.org .topbar { background: var(--og-bar); border: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
 body.portal.biz.org .topbar .who-chip { padding: 4px 16px 4px 4px; border: 0; border-radius: 999px; box-shadow: 0 4px 0 var(--og-drop); font-weight: 600; }
 body.portal.biz.org .topbar .who-chip .avatar { border-radius: 50%; background: var(--og-red); font-weight: 800; }
 body.portal.biz.org .dock { border: 0; background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; padding: 7px 9px;

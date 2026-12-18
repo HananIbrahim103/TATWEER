@@ -157,16 +157,6 @@ addEventListener("pageshow", (e) => {
   entering = false;
 });
 
-// Chapters: the pillars rise in as they scroll into view. (Kept here, not inline in the page:
-// the site's Content-Security-Policy blocks inline scripts.)
-(() => {
-  const nodes = document.querySelectorAll(".pillar, .chapters-head, .reveal");
-  if (!("IntersectionObserver" in window)) { nodes.forEach((n) => n.classList.add("seen")); return; }
-  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("seen"); io.unobserve(e.target); } }),
-                                     { threshold: 0.12 });
-  nodes.forEach((n) => io.observe(n));
-})();
-
 // A stall QR scan that has expired (the code changes every few seconds) or is no longer valid lands here
 // as /?scan=expired: say so, instead of showing the home page with no explanation. The message stays.
 if (new URLSearchParams(location.search).get("scan") === "expired") {

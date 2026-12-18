@@ -291,3 +291,20 @@ web/                 throwaway UI
 - volunteering, certificates, verification and badge thresholds;
 - dashboard numbers against hand-computed fixtures;
 - RLS on every table, and a translation for every error code.
+
+## 8. Event photos
+
+The pictures in `web/img/events/` (landing page, `web/events.js`) come from Wikimedia Commons, resized. The licences ask for the credit to stay
+visible, so keep the photographer's line on the page. The falcon, dune bashing, motocross, drift, burnout and drone photos were taken at other events.
+
+| File | Picture | Photographer | Licence |
+|---|---|---|---|
+| falcon.jpg | [Falcon](https://commons.wikimedia.org/wiki/File:1_rar%C3%B3g.jpg) | Krzysztof Wiśniewski | CC BY-SA 4.0 |
+| dune.jpg | [Dune bashing](https://commons.wikimedia.org/wiki/File:Dune_bashing,_Dubai,_2007_%2806%29.JPG) | Bahnfrend | CC BY-SA 4.0 |
+| camel.jpg | [Camel race at Moreeb Dune](https://commons.wikimedia.org/wiki/File:Liwa_International_Festival.jpg) | DMPenAd | CC BY-SA 4.0 |
+| hill.jpg | [Sand race, Liwa festival 2022](https://commons.wikimedia.org/wiki/File:Liwa_Sports_Club_Car_Sand_Race_in_Liwa_International_Festival_2022.jpg) | DMPenAd | CC BY-SA 4.0 |
+| motocross.jpg | [Freestyle motocross](https://commons.wikimedia.org/wiki/File:Maikel_Melero_-_Exhibici%C3%B3n_Freestyle_GP_Cami%C3%B3n_de_Espa%C3%B1a_2013_-_01.jpg) | Carlos Delgado | CC BY-SA 3.0 |
+| drift.jpg | [Drifting](https://commons.wikimedia.org/wiki/File:Drifting_car_close_to_public.jpg) | Duniti | CC BY-SA 4.0 |
+| burnout.jpg | [Burnout](https://commons.wikimedia.org/wiki/File:Jdm_car_drifting.jpg) | Duniti | CC BY-SA 4.0 |
+| drones.jpg | [Drone show](https://commons.wikimedia.org/wiki/File:Brunei_Fireworks_%26_Drone_Light_Show_2024_67.jpg) | Pangalau | CC BY-SA 4.0 |
+| heritage.jpg | [Palm weaving in Liwa](https://commons.wikimedia.org/wiki/File:A1_Two_Emirati_women.jpg) | Liwa Sports Club | CC0 |
