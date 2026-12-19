@@ -13,13 +13,14 @@ from app.models.enums import BOOKING_STATUSES, FOLLOW_SOURCES, STAMP_SOURCES, st
 
 class PassportHolder(IdTimestampMixin, Base):
     __tablename__ = "passport_holders"
+    __table_args__ = (Index("uq_passport_holders_email", "email", unique=True),)
 
     display_name: Mapped[str] = mapped_column(String(100), nullable=False)
     home_country: Mapped[str | None] = mapped_column(String(2))
     # A small JPEG/PNG/WebP data URL the app resizes before sending (see PHOTO_MAX_CHARS in the public router).
     photo: Mapped[str | None] = mapped_column(Text)
     # Set when the visitor makes an account in the app (lower-cased, unique); empty for a cookie-only passport.
-    email: Mapped[str | None] = mapped_column(String(254), unique=True)
+    email: Mapped[str | None] = mapped_column(String(254))
     password_hash: Mapped[str | None] = mapped_column(String(255))
 
 

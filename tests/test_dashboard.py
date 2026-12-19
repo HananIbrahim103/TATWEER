@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 from decimal import Decimal
+from itertools import count
 
 import pytest
 
@@ -46,10 +47,12 @@ def world(db):
     db.add(code)
     db.flush()
 
+    numbers = count(1)
+
     def order(biz, phone, status="confirmed", holder=None, code_id=None, when=after + timedelta(days=3)):
         db.add(Order(business_id=biz.id, customer_name="C", customer_phone=phone, items=[], total_aed=Decimal("100"),
-                     channel="whatsapp", status=status, reference=f"RW-{phone[-4:]}{status[:2]}{len(phone)}"
-                     + str(id(when))[-3:], passport_holder_id=holder.id if holder else None,
+                     channel="whatsapp", status=status, reference=f"RW-T{next(numbers):04d}",
+                     passport_holder_id=holder.id if holder else None,
                      creator_code_id=code_id, confirmed_at=when if status in ("confirmed", "fulfilled") else None))
 
     order(b, "+971500000001")                                            # o1  A
